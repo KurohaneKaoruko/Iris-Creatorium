@@ -12,16 +12,19 @@ use crate::event_sink::{BroadcastEventSink, SharedEventSink};
 use crate::state::AppState;
 use axum::{
   body::Body,
-  extract::{DefaultBodyLimit, Path, State, WebSocketUpgrade},
+  extract::{DefaultBodyLimit, Json, Path, State, WebSocketUpgrade},
   http::{HeaderMap, StatusCode},
   response::{IntoResponse, Response},
   routing::{get, post},
   Router,
 };
 use serde_json::{json, Value};
+use serde::Deserialize;
+use futures_util::StreamExt;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::collections::HashMap;
 
 #[derive(Clone)]
 pub struct ServerConfig {
@@ -135,6 +138,7 @@ async fn prepare(config: ServerConfig) -> Result<(tokio::net::TcpListener, Route
   let app = Router::new()
     .route("/api/health", get(health))
     .route("/api/rpc/{command}", post(rpc))
+    .route("/api/pi/stream", post(pi_stream))
     .route("/api/creative-media/{id}", get(creative_media_file))
     .route("/ws", get(ws_upgrade))
     .fallback_service(serve_frontend)
@@ -173,7 +177,7 @@ pub async fn start(config: ServerConfig) -> Result<SocketAddr, String> {
     .map_err(|e| format!("read bound address failed: {e}"))?;
   tokio::spawn(async move {
     if let Err(e) = axum::serve(listener, app).await {
-      eprintln!("[iris-creation-server] server stopped: {e}");
+      eprintln!("[iris-creatorium-server] server stopped: {e}");
     }
   });
   Ok(addr)
@@ -185,14 +189,124 @@ pub async fn run(config: ServerConfig) -> Result<(), String> {
   let addr = listener
     .local_addr()
     .map_err(|e| format!("read bound address failed: {e}"))?;
-  println!("[iris-creation-server] listening on http://{addr}");
+  println!("[iris-creatorium-server] listening on http://{addr}");
   axum::serve(listener, app)
     .await
     .map_err(|e| format!("server error: {e}"))
 }
 
 async fn health() -> impl IntoResponse {
+  // Stable protocol identifier: existing clients still probe this value after rebranding.
   json!({ "ok": true, "app": "iris-creation-server" }).to_string()
+}
+
+#[derive(Debug, Deserialize)]
+struct PiProxyRequest {
+  #[serde(alias = "providerId")]
+  provider_id: String,
+  model: String,
+  kind: crate::app_settings::ProviderKind,
+  body: Value,
+  #[serde(default)]
+  headers: HashMap<String, String>,
+}
+
+/// Provider proxy for the browser-hosted Pi Agent.
+///
+/// Pi's official provider adapters still build and parse the native OpenAI /
+/// Anthropic tool-call streams in the browser. This endpoint only supplies the
+/// credentials and forwards the request, so API keys never enter the Web UI.
+async fn pi_stream(
+  State(_ctx): State<ServerContext>,
+  headers: HeaderMap,
+  Json(request): Json<PiProxyRequest>,
+) -> Response {
+  if !origin_allowed(&headers) {
+    return error_response(StatusCode::FORBIDDEN, "forbidden origin");
+  }
+  let settings = match crate::app_settings::load() {
+    Ok(value) => value,
+    Err(error) => return error_response(StatusCode::INTERNAL_SERVER_ERROR, &error),
+  };
+  let provider = match crate::services::settings::resolve_chat_provider(
+    &settings,
+    Some(request.provider_id.as_str()),
+  ) {
+    Ok(value) => value,
+    Err(error) => return error_response(StatusCode::BAD_REQUEST, &error),
+  };
+  let api_key = match crate::services::settings::resolve_provider_api_key(&provider, None) {
+    Ok(value) => value,
+    Err(error) => return error_response(StatusCode::BAD_REQUEST, &error),
+  };
+  if request.model != provider.model_name || request.kind != provider.kind {
+    return error_response(StatusCode::CONFLICT, "模型配置已变化，请重新生成。");
+  }
+  let mut body = request.body;
+  if let Some(object) = body.as_object_mut() {
+    object.insert("model".to_string(), Value::String(provider.model_name.clone()));
+    object.insert("stream".to_string(), Value::Bool(true));
+  } else {
+    return error_response(StatusCode::BAD_REQUEST, "Pi stream body must be a JSON object");
+  }
+
+  let is_anthropic = provider.kind == crate::app_settings::ProviderKind::Anthropic;
+  let base = provider.base_url.trim().trim_end_matches('/');
+  let endpoint = if is_anthropic {
+    if base.ends_with("/messages") {
+      base.to_string()
+    } else if base.ends_with("/v1") {
+      format!("{base}/messages")
+    } else {
+      format!("{base}/v1/messages")
+    }
+  } else if base.ends_with("/chat/completions") {
+    base.to_string()
+  } else {
+    format!("{base}/chat/completions")
+  };
+  let client = match crate::services::build_http_client() {
+    Ok(value) => value,
+    Err(error) => return error_response(StatusCode::INTERNAL_SERVER_ERROR, &error),
+  };
+  let mut request_builder = client
+    .post(endpoint)
+    .header("content-type", "application/json")
+    .header("accept", "text/event-stream");
+  for (name, value) in request.headers {
+    let lower = name.to_ascii_lowercase();
+    if matches!(lower.as_str(), "anthropic-beta" | "x-session-id" | "x-session-affinity") {
+      request_builder = request_builder.header(name, value);
+    }
+  }
+  request_builder = if is_anthropic {
+    request_builder
+      .header("x-api-key", api_key)
+      .header("anthropic-version", "2023-06-01")
+  } else {
+    request_builder.bearer_auth(api_key)
+  };
+
+  let response = match request_builder.json(&body).send().await {
+    Ok(value) => value,
+    Err(error) => return error_response(StatusCode::BAD_GATEWAY, &format!("Pi provider request failed: {error}")),
+  };
+  let status = response.status();
+  let content_type = response
+    .headers()
+    .get("content-type")
+    .and_then(|value| value.to_str().ok())
+    .unwrap_or("text/event-stream")
+    .to_string();
+  let stream = response.bytes_stream().map(|chunk| {
+    chunk.map_err(|error| std::io::Error::new(std::io::ErrorKind::Other, format!("Pi provider stream failed: {error}")))
+  });
+  Response::builder()
+    .status(status)
+    .header("content-type", content_type)
+    .header("cache-control", "no-cache")
+    .body(Body::from_stream(stream))
+    .unwrap_or_else(|_| error_response(StatusCode::BAD_GATEWAY, "无法建立 Pi 流式响应"))
 }
 
 fn error_response(status: StatusCode, message: &str) -> Response {

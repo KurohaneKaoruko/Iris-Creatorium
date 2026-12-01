@@ -464,6 +464,36 @@ pub async fn dispatch(ctx: &ServerContext, command: &str, args: Value) -> Result
       Ok(json!(v))
     }
 
+    // ---- Pi Agent tool bridge ----
+    // Pi owns the agent loop in the Web UI; Rust remains the authority for
+    // workspace boundaries, file writes, and long-term memory.
+    "agent_runtime_config" => {
+      let completion = args.get("completion").and_then(Value::as_bool).unwrap_or(false);
+      let root = if completion || workspace.is_none() {
+        None
+      } else {
+        Some(crate::services::workspace::scoped_workspace(state, workspace.as_deref())?)
+      };
+      let provider_id = arg_opt_str(&args, &["providerId", "provider_id"]);
+      let assistant_id = arg_opt_str(&args, &["assistantId", "assistant_id"]);
+      let config = tokio::task::spawn_blocking(move || {
+        crate::services::pi_agent::runtime_config(root.as_deref(), provider_id.as_deref(), assistant_id.as_deref(), completion)
+      }).await.map_err(|_| "加载 Pi Agent 上下文失败".to_string())??;
+      serde_json::to_value(config).map_err(|error| error.to_string())
+    }
+    "agent_tool_call" => {
+      let name = arg_str(&args, &["name", "tool"])?;
+      let tool_args = args.get("args").cloned().unwrap_or_else(|| json!({}));
+      let expected = workspace.as_deref().ok_or("Pi Agent 工具必须绑定作品目录")?;
+      let root = crate::services::workspace::scoped_workspace(state, Some(expected))?;
+      let value = tokio::task::spawn_blocking(move || {
+        crate::agent_system::execute_tool(&root, &name, tool_args)
+      })
+      .await
+      .map_err(|_| "Pi Agent 工具执行异常退出".to_string())??;
+      Ok(value)
+    }
+
     // ---- ai stream ----
     "studio_complete_stream" => {
       let stream_id = arg_str(&args, &["streamId", "stream_id"])?;

@@ -3,6 +3,7 @@
  * 命名与 payload 与 src-tauri/src/server/rpc_dispatch.rs 一一对应。
  */
 import { rpc } from './rpc'
+import type { JsonValue } from '@earendil-works/pi-ai'
 
 // ---- 类型 ----
 
@@ -187,8 +188,8 @@ export const getChatSession = (id: string) => rpc<ChatSession>('get_chat_session
 export const saveChatSession = (session: ChatSession) => rpc<void>('save_chat_session', { session })
 export const deleteChatSession = (id: string) => rpc<boolean>('delete_chat_session', { id })
 
-/** 发起 AI 流式生成；token 经 WS ai_stream_token 事件到达。 */
-/** 创作工坊纯净补全：不走 ReAct/Agent，system+messages 原样透传 provider。 */
+/** 兼容旧聊天流 RPC；当前工作台主路径由 Pi Agent 负责流式生成。 */
+/** 兼容旧 RPC 的创作工坊补全绑定；Studio 主路径使用 Pi 无工具补全。 */
 export const studioCompleteStream = (args: {
   streamId: string
   system?: string | null
@@ -221,6 +222,33 @@ export const chatGenerateStream = (args: {
   })
 
 export const chatCancelStream = (streamId: string) => rpc<void>('chat_cancel_stream', { streamId })
+
+export type PiRuntimeConfig = {
+  provider: { id: string; kind: Provider['kind']; baseUrl: string; modelName: string }
+  systemPrompt: string
+  tools: string[]
+  temperature: number | null
+  maxTokens: number
+}
+
+export const agentRuntimeConfig = (args: {
+  workspaceRoot?: string
+  providerId?: string | null
+  assistantId?: string | null
+  completion: boolean
+}, signal?: AbortSignal) => rpc<PiRuntimeConfig>('agent_runtime_config', args, signal)
+
+/** Execute one Pi tool inside Rust's already-scoped workspace boundary. */
+export const agentToolCall = (args: {
+  workspaceRoot: string
+  name: string
+  args: Record<string, JsonValue>
+  signal?: AbortSignal
+}) => rpc<JsonValue>('agent_tool_call', {
+  workspaceRoot: args.workspaceRoot,
+  name: args.name,
+  args: args.args,
+}, args.signal)
 
 // ---- provider / key ----
 

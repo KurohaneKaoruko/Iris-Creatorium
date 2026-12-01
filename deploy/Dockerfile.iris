@@ -1,6 +1,6 @@
 # 瘦运行镜像：仅打包 release 二进制 + 前端 dist。
 # 前置条件（本机构建，见 deploy/README.md）：
-#   - src-tauri/target/release/iris-creation-server 已存在且为最新
+#   - src-tauri/target/release/iris-creatorium-server 已存在且为最新
 #   - webui/dist 已构建
 # release 二进制 ldd 仅 libc/libm/libgcc（tauri GUI 符号未引用，被 --as-needed 裁剪），
 # 因此基础镜像无需 GTK/webkit。
@@ -18,7 +18,7 @@ RUN useradd --system --create-home --uid 1000 iris \
   && mkdir -p /data /works \
   && chown iris:iris /data /works
 
-COPY --chown=iris:iris src-tauri/target/release/iris-creation-server /usr/local/bin/iris-creation-server
+COPY --chown=iris:iris src-tauri/target/release/iris-creatorium-server /usr/local/bin/iris-creatorium-server
 # iris 默认 static dir 是 ../webui/dist（相对 CWD），直接放 /opt/iris/webui/dist 并以该目录为 WORKDIR
 COPY --chown=iris:iris webui/dist /opt/iris/webui/dist
 
@@ -34,7 +34,7 @@ USER iris
 EXPOSE 8765
 
 # 绑定 0.0.0.0：容器内无回环浏览器，入口统一走 nginx 服务
-CMD ["iris-creation-server", "--host", "0.0.0.0", "--port", "8765", "--static-dir", "/opt/iris/webui/dist", "--data-dir", "/data"]
+CMD ["iris-creatorium-server", "--host", "0.0.0.0", "--port", "8765", "--static-dir", "/opt/iris/webui/dist", "--data-dir", "/data"]
 
 # /api/health 无 origin 校验，容器内回环直接探活
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \

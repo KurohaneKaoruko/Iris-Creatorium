@@ -4,7 +4,7 @@
 
 ## 项目概述
 
-Iris-Creation 是基于 **Tauri v2 + React** 的本地小说／剧本创作工作台：
+Iris-Creatorium 是基于 **Tauri v2 + React** 的本地小说／剧本创作工作台：
 - 作品与资料管理
 - 章节写作、分场编排与改稿
 - AI 规划、审阅与长期记忆
@@ -53,8 +53,8 @@ pnpm run tauri:ios:dev
 - **`api/lint.ts`** - 正文铁律体检：对齐 novel-ai-lexicon 的规则引擎（一级套路/二级限频/句式模板）
 - **`api/import.ts`** - 存量作品导入：智能切章（第X章/Chapter X/数字序号，中文数字转阿拉伯）
 - **`api/consistency.ts`** - 一致性检查：人物断档/情节线推进/伏笔回收/章节健康四维交叉核对
-- **`api/writing.ts`** - AI 写作工作流：续写/大纲/细纲/润色提示词构建 + 流式生成
-- **`api/studio.ts`** - 创作工坊工具集：16 个 AI 快捷创作工具（构思/写作/润改/实用四分类），prompt 模板化 + 纯净补全通道（`studio_complete_stream` RPC，不走 ReAct、不要求打开作品目录）；多稿对照（`generateVariants`，同输入 2-4 稿不同视角并排择优）；风格学习（`learnStyleFingerprint`+`parseStyleFingerprint`，范文 → 六维文风指纹注入所有文风类工具），有单测
+- **`api/writing.ts`** - AI 写作工作流：续写/大纲/细纲/润色提示词构建 + Pi 流式补全
+- **`api/studio.ts`** - 创作工坊工具集：16 个 AI 快捷创作工具（构思/写作/润改/实用四分类），prompt 模板化 + Pi 无工具补全通道（不要求打开作品目录）；多稿对照（`generateVariants`，同输入 2-4 稿不同视角并排择优）；风格学习（`learnStyleFingerprint`+`parseStyleFingerprint`，范文 → 六维文风指纹注入所有文风类工具），有单测
 - **`api/search.ts`** - 作品级全文检索：stories/concept/outline 三范围字面量搜索；每批 8 文件并让出主线程，`AbortSignal` 传至 RPC/fetch，停止/重搜/关闭弹层会终止在途读取；分批展示结果、统计读取失败、结果保留提交时的词/大小写/范围，避免输入改变后误标色；`locateSearchMatch` 将源行命中转换成编辑器选区
 - **`api/exportCenter.ts`** - 导出中心纯函数层：整本 TXT 前端组装（章节标题独立行 + `stripMarkdown` 去语法）、资料册合并（人物卡/设定集/情节线三区，`assembleDossier`）、备份快照报告（`assembleBackupReport` + `collectBackupFiles` 排除 exports/ + `sha256Hex` Web Crypto 校验值）、文件名净化与时间戳（`buildExportFilename`）；落盘统一走 `write_text` 到作品目录 `exports/`（`exports/backups/` 为备份），全部纯函数有单测
 - **`api/writingStats.ts`** - 写作会话统计纯函数：`recentWritingDays`（.novel 写作历史 → 最近 N 天零补位窗口）/`trendBarHeights`（趋势条高度归一）/`summarizeWritingDays`（按有产出天计日均）/`trendAxisLabels`，目标闭环：`isGoalHit`（单日达标判定）/`dayGoal`（逐日固化目标回退全局）/`streakGoalDays`（连续达标天数，今天未达标不断链），有单测；UI 在「作品统计」页签 30 天趋势条 + 每日目标设置（持久化 writing-history.json 既有 `dailyWordCount` 字段，`saveDailyGoal` 只增不改）；数据写入方为编辑器保存与任务队列逐章生成（`recordTodayWords` 按净增字数日累计）
@@ -75,7 +75,7 @@ pnpm run tauri:ios:dev
   - `ToolsDialog.tsx` - 工具中心（检索/任务队列/统计/导出/备份/一致性/铁律/导入切章八页签；检索=作品级全文搜索跨 stories/concept/outline；任务队列=AI 拆解目标或大纲导入→逐章连续生成正文；统计=汇总卡+30 天趋势+每日目标闭环；导出=整本 TXT/MD/资料册三式落盘 exports/（UI 在 ExportTab）；备份=工程快照报告落盘 exports/backups/（UI 在 BackupTab））
   - `ExportTab.tsx` - 导出页签：整本 TXT（前端组装去语法）/整本 Markdown（复用 `export_work` RPC）/资料册（人物/设定/情节线区块勾选合并），文件名带时间戳防覆盖，完成显示落盘路径
   - `BackupTab.tsx` - 备份页签：工程快照报告（零新依赖，非压缩包）——全工程文件清单（排除 exports/）逐文件字数/大小/SHA-256，分批采集不冻 UI，落盘 exports/backups/
-  - `PlannerTab.tsx` - 任务队列页签（studio 纯净补全通道逐章生成 + 人物卡/前章结尾/文风指纹上下文 + lint 一级套路质检闸门不过即标待重试、连写遇拦截即停；手动添加任务/内联编辑细纲/批量重试/导出 Markdown 写作计划（`tasksToPlanMarkdown`）；`buildChapterPrompt`/`gateIssues` 纯函数有单测）
+  - `PlannerTab.tsx` - 任务队列页签（Pi 无工具补全通道逐章生成 + 人物卡/前章结尾/文风指纹上下文 + lint 一级套路质检闸门不过即标待重试、连写遇拦截即停；手动添加任务/内联编辑细纲/批量重试/导出 Markdown 写作计划（`tasksToPlanMarkdown`）；`buildChapterPrompt`/`gateIssues` 纯函数有单测）
   - `StudioDialog.tsx` - 创作工坊（16 个 AI 快捷创作工具四分类；支持 initialText 预填——编辑器选中文本经浮动工具条直达润改；风格学习：范文提取六维文风指纹徽章可移除；多稿对照开关 2-4 稿不同视角选稿卡片；五个出口：复制 / 存为 studio/*.md / 存为章节（stories/chapter-XXXX.md 纳入章节管理）/ 插入编辑器 / 替换选区（编辑器有选区时出现，润改闭环）；Ctrl+K 有快捷入口）
   - `CommandPalette.tsx` - Ctrl+K 命令面板（模糊过滤/键盘导航）
   - `QuickOpen.tsx` - Ctrl/Cmd+P 快速打开：按章节标题/文件名/路径检索，最近打开优先、最多 80 条渲染、键盘循环选择与 IME 守护；复用工作台未保存保护
@@ -86,21 +86,21 @@ pnpm run tauri:ios:dev
 - **`api/sessionExport.ts`** - 会话导出 Markdown 分享稿（工具步骤 details 折叠，有单测）
 - **`components/Icon.tsx`** - 全应用统一 SVG 图标系统（lucide 线性风格 54 枚，`<Icon name size />`；界面图标禁止 emoji）
 - **`workspace/Dialogs`** - 全局 Prompt/Confirm 对话框（唯一从旧工作台保留的组件）
-- **`hooks/useChat.ts`** - 流式聊天（WS 事件协议：挂载时订阅一次 + activeStreamId ref 过滤消除竞态；`ai_error` 即终止；token 累积/done 收尾/会话恢复，有协议单测）
+- **`hooks/useChat.ts`** - Pi Agent 流式聊天：原生工具调用步骤、错误/取消处理、会话恢复与并发运行隔离；Provider 请求经本机 Rust 代理，API 密钥不发送到浏览器
 - **`state/ProjectContext.tsx`** - workRoot/activePath/书架状态；`openDir` 自动登记 external_projects
 - **`state/ThemeContext.tsx`** - dark/light 主题（`data-theme` 写入 documentElement，localStorage 持久）
 
 ### 后端 (`src-tauri/src/`)
 
-- **`lib.rs`** - 共享库：桌面（Tauri）与 `iris-creation-server` 共用的服务层
+- **`lib.rs`** - 共享库：桌面（Tauri）与 `iris-creatorium-server` 共用的服务层
 - **`main.rs`** - Tauri 桌面壳入口：资源目录加载随包 `frontend/`、系统应用数据目录迁移旧设置、绑定本机 RPC/WS 后再显示窗口；开发态用 Vite devUrl，发行态启动本地 HTTP 服务后导航到实际绑定地址
 - **`desktop.rs`** - 发布启动辅助：前端资源路径校验（不依赖当前工作目录）、仅补迁移旧配置且不覆盖现有设置/密钥/书架、不移动作品文件；含回归单测
 - 模式判断使用 `tauri::is_dev()`，不能使用 `debug_assertions`（`tauri build --debug` 也是打包模式）。Windows 安装不强制切换盘符。
-- **`bin/iris-creation-server.rs`** - 本地 Web 服务端入口：托管 webui 静态资源 + RPC + WS
+- **`bin/iris-creatorium-server.rs`** - 本地 Web 服务端入口：托管 webui 静态资源 + RPC + WS
 - **`server/`** - HTTP/WS 服务：`rpc_dispatch.rs`（88 命令分发分支，157 个命令名含 16 组新旧别名；媒体工作台命令含 `load/save_creative_board`、`list/import/generate/refresh_creative_media`、`get/save_creative_media_settings`）、WS 升级与 cancel 指令；媒体字节走专用流式端点 `GET /api/creative-media/{id}`（Range/206）而非 JSON RPC
 - **桌面启动回归** - `tests/desktop_startup.rs` 验证打包式前端目录、空闲端口启动、health/RPC/SPA/静态资源与资源缺失错误
 - **`commands.rs`** - 命令实现（`*_impl` 共用函数供 Tauri/RPC 双通道调用）
-- **`agent_system.rs`** - AI 代理运行时，包含工具注册表和记忆存储
+- **`agent_system.rs`** - Pi 工具注册表、服务端工作区文件工具桥接和长期记忆存储；工具只接受 RPC 绑定的当前作品根目录
 - **`skills/mod.rs`** - 写作技能：内置技能 + Novelist-Skills 子模块（`skills/` 目录，编译期内嵌 + 运行时目录覆盖）
 - **`app_settings.rs`** - 应用设置和提供商配置
 - **`secrets.rs`** - API 密钥存储：Windows DPAPI；当前 macOS/Linux 仅 Base64 编码本地文件，并非 keyring 或加密，不得宣称跨平台加密存储
@@ -148,12 +148,12 @@ pnpm run tauri:ios:dev
 
 ### 代理系统
 
-Rust 后端包含 AI 代理运行时（ReAct 循环）：
+- Web UI 中的 Pi Agent 负责 AI 对话与原生工具调用循环；Rust 后端保留工作区工具授权与执行：
 - 工具注册表用于文件操作（`fs_read_text`、`fs_write_text`、`fs_list_dir` 等）
-- 每次工具调用发 `ai_agent_step` WS 事件（actionId/tool/phase/ok/durationMs/输入输出预览），前端渲染为步骤卡
+- 每次 Pi 工具调用由本机 RPC 绑定至当前作品根目录，前端直接渲染调用步骤；Provider 流量通过本机 HTTP 代理，密钥只由 Rust 服务读取
 - **工程上下文注入**：`bookshelf::render_work_context` 每轮对话自动把作品名/简介/章节统计/两层目录树注入 system prompt（`<work-context>` 块）
-- ReAct 产物清理：`strip_react_artifacts` 剥 `FINAL:` 前缀、丢 `TASK_DONE:` 行；`LiveEmitGate` 在流式输出中抑制 `ACTION:` 段、剥 `FINAL:` 前缀
-- 写作技能通过 composer 技能下拉选用，发送时作为 system 消息注入技能写作规范（与 work-context 合流）
+- 小说与剧本有独立服务端工具白名单；剧本只提供场次列举和 `scenes/`、`concept/`、`outline/` 参考资料读取工具
+- 写作技能通过 composer 技能下拉选用，作为 Pi 对话的 system prompt 扩展（与 work-context 合流）
 - 记忆存储用于长期上下文（`memory_search`/`memory_upsert`）
 
 ### 技能库（Novelist-Skills 子模块）
@@ -170,16 +170,16 @@ Web 前端与后端通过 **HTTP RPC + WebSocket** 通信（见下方「新版 W
 
 ### Web UI（`webui/`）
 
-`webui/` 是唯一 Web 前端（React 18 + Vite + TS strict），由 `iris-creation-server` 托管静态资源并暴露 RPC/WS：
+`webui/` 是唯一 Web 前端（React 18 + Vite + TS strict），由 `iris-creatorium-server` 托管静态资源并暴露 RPC/WS：
 
 ```bash
 cd webui
-pnpm exec vite build      # 构建到 webui/dist（生产由 iris-creation-server 托管）
+pnpm exec vite build      # 构建到 webui/dist（生产由 iris-creatorium-server 托管）
 npx tsc -b tsconfig.json --noEmit   # 类型检查
 pnpm exec vite            # dev 服务器端口 1421，/api /ws 代理到 8765
 ```
 
-- 运行方式：`./src-tauri/target/debug/iris-creation-server --port 8765 --static-dir webui/dist --data-dir <data>`（Rust 改动后需 `CARGO_HTTP_PROXY='' cargo build --bin iris-creation-server` 并重启）
+- 运行方式：`./src-tauri/target/debug/iris-creatorium-server --port 8765 --static-dir webui/dist --data-dir <data>`（Rust 改动后需 `CARGO_HTTP_PROXY='' cargo build --bin iris-creatorium-server` 并重启）
 - Tauri 桌面发布版把 `webui/dist/` 映射到资源目录 `frontend/`，服务从 Tauri resource_dir 读取；所有相对路径不依赖启动 CWD。桌面用户数据使用 OS 应用数据目录；桌面启动回归为 `cargo test --manifest-path src-tauri/Cargo.toml --test desktop_startup`
 - RPC：`POST /api/rpc/{cmd}` 返回 `{ok}|{err}`，全部命令绑定在 `webui/src/api/backend.ts`（新增命令改 `src-tauri/src/server/rpc_dispatch.rs` 后在此扩展）
 - `export_work`：合并 stories/ 全章导出 md/txt（剥 frontmatter 与首个标题防重复，元数据 title 优先）

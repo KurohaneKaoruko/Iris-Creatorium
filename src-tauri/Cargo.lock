@@ -2186,7 +2186,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "iris-creation"
+name = "iris-creatorium"
 version = "0.1.1-rc.6"
 dependencies = [
  "axum",

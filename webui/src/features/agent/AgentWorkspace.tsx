@@ -54,7 +54,7 @@ export function AgentWorkspace() {
   const { workRoot, workName, workKind, activePath, setActivePath, setError, closeWork } = useProject()
   const screenplay = workKind === 'screenplay'
   const { theme, toggleTheme } = useTheme()
-  const chat = useChat(workRoot ?? undefined)
+  const chat = useChat(workRoot ?? undefined, screenplay ? 'screenplay' : 'novel')
   const [tree, setTree] = useState<FsEntry | null>(null)
   const [indexBusy, setIndexBusy] = useState(true)
   const indexRun = useRef(0)
@@ -1242,7 +1242,7 @@ function ChatColumn({
     const skill = !screenplay && skillId ? skills.find((s) => s.id === skillId) : null
     const parts = [screenplay
       ? '当前是剧本作品。以中文 Markdown 回复，用反引号指明文件路径。工具只读，不承诺写回文件。'
-      : `你是运行在用户本地作品目录中的写作 Agent（ReAct 循环，可调用 fs_list_dir / fs_read_text / fs_write_text 等工具）。所有产出都是 Markdown 文件，写入工程目录；先看再写；回复用 Markdown，提到文件路径用反引号。当前作品：${workName}。`]
+      : `你是运行在用户本地作品目录中的 Pi Agent，可调用工作区工具读取、整理和写入 Markdown 文件。先看再写；回复用 Markdown，提到文件路径用反引号。当前作品：${workName}。`]
     if (skill?.prompt) parts.push(`<技能规范：${skill.name}>\n${skill.prompt}\n</技能规范>`)
     if (attach) parts.push(`<附带文件：${attach.path}>\n${attach.content.slice(0, screenplay ? 24000 : undefined)}${screenplay && attach.content.length > 24000 ? '\n[仅附加前 24000 字符]' : ''}\n</附带文件>`)
     void chat.send(text, { systemPrompt: parts.join('\n\n') })

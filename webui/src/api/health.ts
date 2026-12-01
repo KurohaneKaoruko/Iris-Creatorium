@@ -1,4 +1,6 @@
 /** 桌面壳/本地服务启动探测：把端口、资源和启动时序问题转为明确状态。 */
+import { DISPLAY_NAME } from '../branding'
+
 export type BackendProbe = { ok: true } | { ok: false; message: string }
 
 export function backendRetryDelay(attempt: number): number {
@@ -13,7 +15,7 @@ export async function probeBackend(fetcher: typeof fetch = fetch): Promise<Backe
     if (!response.ok) return { ok: false, message: `本地服务返回 HTTP ${response.status}` }
     const result = await response.json() as { ok?: unknown; app?: unknown }
     if (result.ok !== true || result.app !== 'iris-creation-server') {
-      return { ok: false, message: '服务响应不正确，请确认启动的是 Iris-Creation 本地服务。' }
+      return { ok: false, message: `服务响应不正确，请确认启动的是 ${DISPLAY_NAME} 本地服务。` }
     }
     return { ok: true }
   } catch (error) {

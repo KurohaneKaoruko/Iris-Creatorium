@@ -1,6 +1,6 @@
-# Contributing to Iris-Creation
+# Contributing to Iris-Creatorium
 
-感谢你对 Iris-Creation 的兴趣！欢迎贡献代码。
+感谢你对 Iris-Creatorium 的兴趣！欢迎贡献代码。
 
 ## 开发环境
 

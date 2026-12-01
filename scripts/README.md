@@ -1,6 +1,6 @@
 # Build Scripts
 
-This directory contains utility scripts for managing the Iris-Creation build process.
+This directory contains utility scripts for managing the Iris-Creatorium build process.
 
 ## clean-build
 
@@ -105,7 +105,7 @@ Tag push (`v*`) will trigger GitHub workflow `.github/workflows/tauri-release.ym
 ### Safety and acceptance
 
 - `node scripts/version.mjs set 0.1.1-rc.1` updates all five version authorities; `node scripts/version.mjs check v0.1.1-rc.1` verifies the tag too.
-- `node --test scripts/release.test.mjs` checks publication safety without network access.
+- `node --test scripts/branding.test.mjs scripts/release.test.mjs` checks the current brand/compatibility identities and publication safety without network access.
 - `node scripts/smoke-test.mjs [server-binary]` starts the real server with temporary data and a localhost fake model endpoint. Build the production frontend and server first. It never needs a real API key.
 - The release workflow validates frontend/tests before bundling, runs Rust and local RPC acceptance on each platform, and uploads only complete installers.
 - `publish-release.mjs` requires exactly one versioned NSIS setup EXE, Apple Silicon DMG, Linux x64 AppImage, DEB and RPM. It adds SHA256SUMS, creates a draft and checks GitHub's uploaded size/digest before publishing. Existing drafts or public releases are never deleted or overwritten. Errors leave the remote state for manual inspection.

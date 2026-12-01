@@ -35,7 +35,7 @@ jobs:
         env:
           RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
         run: node scripts/version.mjs check "$RELEASE_TAG"
-      - run: node --test scripts/release.test.mjs
+      - run: node --test scripts/branding.test.mjs scripts/release.test.mjs
       - run: pnpm run lint
       - run: pnpm run test
       - run: pnpm run build
@@ -112,11 +112,11 @@ jobs:
         run: node scripts/build-linux-bundles.mjs
 
       - name: Build acceptance server
-        run: cargo build --locked --release --manifest-path src-tauri/Cargo.toml --bin iris-creation-server
+        run: cargo build --locked --release --manifest-path src-tauri/Cargo.toml --bin iris-creatorium-server
 
       - name: Local RPC and mock-provider acceptance
         shell: bash
-        run: node scripts/smoke-test.mjs "src-tauri/target/release/iris-creation-server${{ matrix.name == 'windows' && '.exe' || '' }}"
+        run: node scripts/smoke-test.mjs "src-tauri/target/release/iris-creatorium-server${{ matrix.name == 'windows' && '.exe' || '' }}"
 
       - name: Upload bundle artifacts
         uses: actions/upload-artifact@v4

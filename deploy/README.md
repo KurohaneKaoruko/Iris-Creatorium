@@ -1,6 +1,6 @@
 # deploy/
 
-Iris-Creation 的容器化部署：**nginx（Basic Auth）→ iris-creation-server**，面向局域网单用户场景。
+Iris-Creatorium 的容器化部署：**nginx（Basic Auth）→ iris-creatorium-server**，面向局域网单用户场景。
 
 ## 文件
 
@@ -19,7 +19,7 @@ Iris-Creation 的容器化部署：**nginx（Basic Auth）→ iris-creation-serv
 
 ## 为什么运行镜像不需要 GTK/webkit
 
-`iris-creation-server` 与桌面壳共用 `iris_creation` lib，但 server 路径不引用 `TauriEventSink`/GUI 符号；release 链接（`--as-needed`）后 `ldd` 仅剩 `libc/libm/libgcc_s`，无需 GTK/webkit。
+`iris-creatorium-server` 与桌面壳共用 `iris_creatorium` lib，但 server 路径不引用 `TauriEventSink`/GUI 符号；release 链接（`--as-needed`）后 `ldd` 仅剩 `libc/libm/libgcc_s`，无需 GTK/webkit。
 
 基础镜像用 `debian:trixie-slim`：编译机 glibc 较新（二进制最高引用 `GLIBC_2.39` 符号），bookworm(2.36) 跑不起来，trixie(2.41) 满足。若在旧系统上编译（glibc ≤ 2.36），可换回 `debian:bookworm-slim`。
 
@@ -30,7 +30,7 @@ Iris-Creation 的容器化部署：**nginx（Basic Auth）→ iris-creation-serv
 ```bash
 # 1. 构建产物（在仓库根目录）
 pnpm --dir webui run build
-cargo build --manifest-path src-tauri/Cargo.toml --release --bin iris-creation-server
+cargo build --manifest-path src-tauri/Cargo.toml --release --bin iris-creatorium-server
 
 # 2. 凭据与卷目录
 cd deploy

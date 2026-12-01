@@ -1,29 +1,30 @@
 [package]
-name = "iris-creation"
+name = "iris-creatorium"
 version = "0.1.1-rc.6"
-description = "Iris-Creation"
+description = "Iris-Creatorium"
+license = "MIT"
 authors = ["you"]
 edition = "2021"
-default-run = "iris-creation"
+default-run = "iris-creatorium"
 
 [lib]
-name = "iris_creation"
+name = "iris_creatorium"
 path = "src/lib.rs"
 
 [[bin]]
-name = "iris-creation"
+name = "iris-creatorium"
 path = "src/main.rs"
 
 [[bin]]
-name = "iris-creation-server"
-path = "src/bin/iris-creation-server.rs"
+name = "iris-creatorium-server"
+path = "src/bin/iris-creatorium-server.rs"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 ico = "0.5"
 
 [package.metadata.tauri]
-productName = "Iris-Creation"
+productName = "Iris-Creatorium"
 
 [dependencies]
 tauri = { version = "2", features = [] }

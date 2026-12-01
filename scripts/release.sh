@@ -83,7 +83,7 @@ run_step node scripts/version.mjs check "$TAG"
 if [[ "$SKIP_CHECKS" -ne 1 ]]; then
   run_step "$PACKAGE_MANAGER" run lint
   run_step "$PACKAGE_MANAGER" run test
-  run_step node --test scripts/release.test.mjs
+  run_step node --test scripts/branding.test.mjs scripts/release.test.mjs
   run_step "$PACKAGE_MANAGER" run build
   run_step cargo test --locked --manifest-path src-tauri/Cargo.toml
 fi

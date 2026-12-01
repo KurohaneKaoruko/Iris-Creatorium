@@ -18,7 +18,6 @@ use crate::services::settings::ProjectWritingSettings;
 pub(crate) use crate::services::settings::{
   ProviderConnectivityResult, resolve_current_provider,
 };
-pub(crate) use crate::services::fs::write_text_internal;
 pub(crate) use crate::services::workspace::validate_relative_path;
 use crate::services::workspace::{HistoryEntry, WorkspaceInfo, get_workspace_root};
 use crate::services::ai_stream::{call_openai_unbounded, call_anthropic_unbounded};

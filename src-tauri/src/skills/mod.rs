@@ -322,12 +322,12 @@ fn resolve_skills_dir() -> Option<PathBuf> {
             }
             if let Ok(exe) = std::env::current_exe() {
                 if let Some(exe_dir) = exe.parent() {
-                    // 桌面安装布局：<install>/iris-creation + <install>/skills/
+                    // 桌面安装布局：<install>/iris-creatorium + <install>/skills/
                     let beside = exe_dir.join("skills");
                     if beside.join("novel-craft").is_dir() {
                         return Some(beside);
                     }
-                    // 开发布局：<repo>/src-tauri/target/{profile}/iris-creation + <repo>/skills/
+                    // 开发布局：<repo>/src-tauri/target/{profile}/iris-creatorium + <repo>/skills/
                     for ancestor in exe_dir.ancestors().skip(1) {
                         if ancestor.file_name().map(|n| n == "target").unwrap_or(false) {
                             continue;
@@ -501,7 +501,7 @@ mod tests {
 
     #[test]
     fn loads_skills_from_directory() {
-        let dir = std::env::temp_dir().join(format!("iris-creation-skill-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("iris-creatorium-skill-test-{}", std::process::id()));
         let sub = dir.join("novel-test-skill");
         std::fs::create_dir_all(&sub).unwrap();
         std::fs::write(

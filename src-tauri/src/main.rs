@@ -1,20 +1,20 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-//! 桌面壳：内嵌 iris-creation-server（HTTP RPC + WS + webui 静态资源），
+//! 桌面壳：内嵌 iris-creatorium-server（HTTP RPC + WS + webui 静态资源），
 //! 开发态由 Vite 提供前端；发行态从系统资源目录启动本机前端与 HTTP/RPC/WS，
-//! 与 iris-creation-server 独立部署形态行为完全一致。
+//! 与 iris-creatorium-server 独立部署形态行为完全一致。
 
-use iris_creation::{commands, desktop};
+use iris_creatorium::{branding::DISPLAY_NAME, commands, desktop};
 use tauri::{Manager, Url};
 use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 
 fn show_startup_error(window: &tauri::WebviewWindow, message: String) {
   eprintln!("[iris] startup failed: {message}");
-  let _ = window.set_title("Iris-Creation · 启动失败");
+  let _ = window.set_title(&format!("{DISPLAY_NAME} · 启动失败"));
   let _ = window.show();
   let app = window.app_handle().clone();
   window.dialog().message(format!("{message}\n\n作品文件不会被修改。请关闭应用后重试；资源缺失时请重新安装完整安装包。"))
-    .title("Iris-Creation · 启动失败")
+    .title(format!("{DISPLAY_NAME} · 启动失败"))
     .kind(MessageDialogKind::Error)
     .show(move |_| app.exit(1));
 }
@@ -56,7 +56,7 @@ fn main() {
         show_startup_error(&window, format!("无法创建用户数据目录 {}：{error}", data_dir.display()));
         return Ok(());
       }
-      iris_creation::app_data::set_storage_root_override(data_dir.clone());
+      iris_creatorium::app_data::set_storage_root_override(data_dir.clone());
       let server_data_dir = data_dir.clone();
       // 旧版本将配置写在 exe 同目录或旧 bundle identifier 目录；只迁移已知文件，保留原件。
       let exe = std::env::current_exe().ok();
@@ -75,7 +75,7 @@ fn main() {
       }
       let window_on_error = window.clone();
       tauri::async_runtime::spawn(async move {
-        let config = iris_creation::server::ServerConfig {
+        let config = iris_creatorium::server::ServerConfig {
           host: "127.0.0.1".to_string(),
           port: 8765,
           static_dir,
@@ -91,7 +91,7 @@ fn main() {
         for port in desktop::server_port_candidates(is_dev, preferred) {
           let mut candidate = config.clone();
           candidate.port = port;
-          match iris_creation::server::start(candidate).await {
+          match iris_creatorium::server::start(candidate).await {
             Ok(addr) => {
               started = Some(addr);
               break;
@@ -106,7 +106,7 @@ fn main() {
         if started.is_none() && !is_dev && last_error.starts_with("bind ") {
           let mut candidate = config;
           candidate.port = 0;
-          match iris_creation::server::start(candidate).await {
+          match iris_creatorium::server::start(candidate).await {
             Ok(addr) => started = Some(addr),
             Err(error) => last_error = error,
           }
@@ -136,7 +136,7 @@ fn main() {
       Ok(())
     })
     .plugin(tauri_plugin_dialog::init())
-    .manage(iris_creation::state::AppState::default())
+    .manage(iris_creatorium::state::AppState::default())
     .invoke_handler(tauri::generate_handler![
       commands::ping,
       commands::agent_cli_detect,

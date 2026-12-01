@@ -26,7 +26,7 @@
 - 保留 MD/Markdown/TXT 正文及合法内部 JSON 写入。普通文件接口保护 `.git`、`.novel/.history`、`.novel/snapshots`、`.novel/work.json` 和既有分镜/参考图受管路径；读写、新建、删除和重命名拒绝路径逃逸与链接。文件引用、质量检查和小说导出复用安全读取，不再绕过边界。
 - 单次普通文本读写按 UTF-8 字节限制为 16 MiB；HTTP 仍以包含 JSON 开销的整个请求体计算 16 MiB，并在超限时返回 413。合法文本恰好达到服务层上限仍可读写。媒体沿用 10 MiB、最大边 12000 像素、24 MP 的既有参考图限制。
 - 新增 11 个 Rust 文件服务测试、6 个 RPC 分发测试；真实 HTTP 冒烟覆盖非法/受管/过期工作区、兼容路径、链接、大小限制和拒绝后正文/历史不变，媒体编码/截断/SVG/超限拒绝也核对清单与分镜未变。
-- 验证：`cargo test --manifest-path src-tauri/Cargo.toml --offline --locked -- --nocapture` 为库测试 85、CLI 集成 2、桌面启动集成 2，共 89 项通过；`cargo build --manifest-path src-tauri/Cargo.toml --offline --locked --bin iris-creation-server` 通过；`node scripts/smoke-test.mjs` 9 组真实本地 HTTP/WS 冒烟通过。受 `/tmp` 空间限制，Rust/冒烟使用项目内 `.tmp/openspec-cargo` 作为 `TMPDIR`，并以 `CARGO_BUILD_JOBS=1`、`flock -w 30 /tmp/opencode/build.lock` 串行构建。
+- 验证：`cargo test --manifest-path src-tauri/Cargo.toml --offline --locked -- --nocapture` 为库测试 85、CLI 集成 2、桌面启动集成 2，共 89 项通过；`cargo build --manifest-path src-tauri/Cargo.toml --offline --locked --bin iris-creatorium-server` 通过；`node scripts/smoke-test.mjs` 9 组真实本地 HTTP/WS 冒烟通过。受 `/tmp` 空间限制，Rust/冒烟使用项目内 `.tmp/openspec-cargo` 作为 `TMPDIR`，并以 `CARGO_BUILD_JOBS=1`、`flock -w 30 /tmp/opencode/build.lock` 串行构建。
 - 全量测试曾为 84/85：受保护的 `creative_media.rs` 测试手改 PNG 宽度却未更新校验值，先触发图片损坏而非尺寸拒绝。经用户明确授权，仅将这一测试夹具改为编码合法的 12001×1 PNG，媒体业务实现未变。以反向替换并复算 SHA-256 核对其余内容与阶段 0 完全一致；新 SHA-256 为 `cc1263733ca92167350d4a527fa1bd1de9f6b52c2cee6f166c287c057e9e2c78`。另外三个受保护文件校验值未变，任务 4.5 仍待完整审查与纳入决策。
 - 构建期间磁盘满，经用户授权仅清理 `src-tauri/target/release/deps` 和 `src-tauri/target/release/build` 可重建产物，保留源码、作品、既有未提交改动和 20 个安装包相关文件（逐文件哈希核对）。未扩大清理范围。
 - 未验收：Windows 重解析点/原生文件系统、真实 WebView/安装器、真实模型和恶意本机进程并发换目录；本切片不是 OS 沙箱或跨平台发布绿灯。所有改动仍未提交、未推送。
@@ -67,5 +67,5 @@
 ## 2026-11-21 全量验证交接（任务 4.7，第 4 节完成）
 
 - Iris 根目录全量验证：`pnpm run lint` 通过；`pnpm run test` 33 文件/330 项全部通过；`cargo test --manifest-path src-tauri/Cargo.toml --offline --locked` 98 项全部通过（94 库 + 2 agent_cli_e2e + 2 desktop_startup，与 4.3 基线一致）。
-- 重新构建 `iris-creation-server` 后 `node scripts/smoke-test.mjs`（TMPDIR 指向 `.tmp/openspec-cargo`）9 组真实本地 HTTP/WS 冒烟全部通过：Unicode/CRLF 保存与过期拒绝、可逆历史恢复与快照完整性/旧字段兼容、导出与路径守卫、文件系统 HTTP 边界（不安全/受管/过期路径、正文与历史不变、MD/Markdown/TXT 与内部 JSON 兼容、16 MiB 限制、符号链接检查）、模拟 Provider 流式/取消/错误/断流、剧本稳定路径与导出、分镜与素材、剧本 Agent 只读、重启与整目录复制恢复。
+- 重新构建 `iris-creatorium-server` 后 `node scripts/smoke-test.mjs`（TMPDIR 指向 `.tmp/openspec-cargo`）9 组真实本地 HTTP/WS 冒烟全部通过：Unicode/CRLF 保存与过期拒绝、可逆历史恢复与快照完整性/旧字段兼容、导出与路径守卫、文件系统 HTTP 边界（不安全/受管/过期路径、正文与历史不变、MD/Markdown/TXT 与内部 JSON 兼容、16 MiB 限制、符号链接检查）、模拟 Provider 流式/取消/错误/断流、剧本稳定路径与导出、分镜与素材、剧本 Agent 只读、重启与整目录复制恢复。
 - 第 4 节（Iris 编辑可靠性与数据边界）7 项任务全部完成。未验收项维持不变：Windows 重解析点、真实 WebView/安装器、真实付费模型、恶意本机进程并发换目录。全部改动未提交、未推送。

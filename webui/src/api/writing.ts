@@ -1,10 +1,10 @@
 /**
- * AI 写作工作流：模式化提示词构建 + 流式生成。
+ * AI 写作工作流：模式化提示词构建 + Pi Agent 流式生成。
  * V1 内置四种模式：续写 / 大纲生成 / 细纲扩写 / 润色改写。
- * AI 输出走 useChat 同款 WS 流事件。
+ * AI 输出由 Pi Agent 流式驱动；Provider 凭据保留在 Rust 代理端。
  */
-import { subscribeEvent, type Unlisten } from './rpc'
-import { chatGenerateStream, readText } from './backend'
+import { readText } from './backend'
+import { runPiCompletion } from './piAgent'
 
 export type WriteMode = 'continue' | 'outline' | 'chapter-outline' | 'polish'
 
@@ -14,12 +14,6 @@ export const WRITE_MODES: Array<{ id: WriteMode; label: string; hint: string }> 
   { id: 'chapter-outline', label: '章节细纲', hint: '把大纲拆成下一章细纲' },
   { id: 'polish', label: '润色改写', hint: '对当前章节文字润色' },
 ]
-
-type StreamPayload = { streamId?: string; stream_id?: string; token?: string; cancelled?: boolean }
-
-function streamIdOf(p: StreamPayload): string | null {
-  return typeof p.streamId === 'string' ? p.streamId : typeof p.stream_id === 'string' ? p.stream_id : null
-}
 
 function buildPrompt(mode: WriteMode, input: {
   chapterContent?: string
@@ -70,7 +64,7 @@ export function generateStream(args: {
 
 /**
  * 通用流式对话：任意 prompt → 完整文本。
- * generateStream（四写作模式）与 AI 任务链拆解共用此通道。
+ * generateStream（四写作模式）与 AI 任务链拆解共用 Pi 补全通道。
  */
 export function streamChat(args: {
   prompt: string
@@ -78,60 +72,14 @@ export function streamChat(args: {
   providerId?: string | null
   onToken?: (fullText: string) => void
 }): GenerateHandle {
-  const streamId = `wf-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
-  let output = ''
-  let cancelled = false
-  const ups: Unlisten[] = []
-
-  const promise = new Promise<string>((resolve, reject) => {
-    let settled = false
-    const finish = (fn: () => void) => {
-      if (settled) return
-      settled = true
-      for (const u of ups) u()
-      fn()
-    }
-
-    ups.push(
-      subscribeEvent('ai_stream_token', (raw) => {
-        const p = (raw ?? {}) as StreamPayload
-        if (streamIdOf(p) !== streamId) return
-        const token = typeof p.token === 'string' ? p.token : ''
-        if (!token) return
-        output += token
-        args.onToken?.(output)
-      }),
-      subscribeEvent('ai_stream_done', (raw) => {
-        const p = (raw ?? {}) as StreamPayload
-        if (streamIdOf(p) !== streamId) return
-        if (cancelled || p.cancelled === true) {
-          finish(() => resolve(output))
-          return
-        }
-        if (!output.trim()) {
-          finish(() => reject(new Error('未收到任何回复，请检查 Provider / API Key')))
-          return
-        }
-        finish(() => resolve(output))
-      }),
-    )
-
-    chatGenerateStream({
-      streamId,
-      messages: [{ role: 'user', content: args.prompt }],
-      assistantId: args.assistantId ?? null,
-      providerId: args.providerId ?? null,
-    }).catch((e) => finish(() => reject(e instanceof Error ? e : new Error(String(e)))))
+  const run = runPiCompletion({
+    system: '你是小说创作助手。按用户要求创作，只输出所需的正文或资料内容。',
+    user: args.prompt,
+    providerId: args.providerId,
+    assistantId: args.assistantId,
+    onText: args.onToken,
   })
-
-  return {
-    promise,
-    cancel: () => {
-      cancelled = true
-      // WS 优先（低延迟）；这里简化为直接调 RPC
-      void import('./backend').then(({ chatCancelStream }) => chatCancelStream(streamId).catch(() => {}))
-    },
-  }
+  return { promise: run.promise, cancel: run.cancel }
 }
 
 /** 读取作品上下文（人物卡 + 大纲目录前 2000 字）供提示词注入。 */

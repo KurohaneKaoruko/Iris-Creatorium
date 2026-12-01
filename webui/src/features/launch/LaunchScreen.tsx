@@ -4,6 +4,7 @@ import { useTheme } from '../../state/ThemeContext'
 import { createProject, type ProjectItem, type ProjectKind } from '../../api/backend'
 import { DirPickerDialog } from './DirPickerDialog'
 import { Icon } from '../../components/Icon'
+import { DISPLAY_NAME } from '../../branding'
 import './LaunchScreen.css'
 
 const PROJECT_TYPES = [
@@ -69,7 +70,7 @@ export function LaunchScreen() {
   return (
     <div className="launch">
       <header className="launch-head">
-        <h1>Iris-Creation</h1>
+        <h1>{DISPLAY_NAME}</h1>
         <span className="launch-tagline">小说与剧本 · 本地创作工作台</span>
         <button className="launch-theme" onClick={toggleTheme} title="切换主题">
           <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={17} />

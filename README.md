@@ -1,6 +1,6 @@
-# Iris-Creation
+# Iris-Creatorium
 
-**Iris-Creation** 是面向小说与剧本的本地桌面创作工作台，基于 Tauri v2 和 React 构建。文稿保存在各自的作品目录中，可脱离应用用文本编辑器打开。
+**Iris-Creatorium** 是面向小说与剧本的本地桌面创作工作台，基于 Tauri v2 和 React 构建。文稿保存在各自的作品目录中，可脱离应用用文本编辑器打开。
 
 它围绕创作者的核心工作流设计：
 
@@ -43,6 +43,7 @@
 - 编辑草稿本地暂存，确认保存后才写入工程
 - 新建章节 / 设定 / 大纲文件
 - AI 续写、改写、润色、规划与一致性检查
+- Pi Agent 原生工具调用：聊天、创作工坊与任务规划共用 Pi 运行时；API 密钥和作品文件工具由本地 Rust 服务代理及授权
 - 写作技能库（[Novelist-Skills](https://github.com/KurohaneKaoruko/Novelist-Skills) 子模块）：场景三拍、正文铁律、黄金三章、连续性维护与六种风格规范，聊天面板 `/skill <id>` 一键注入
 - 修订建议审阅与逐条应用
 - 人物关系图与作品结构导航
@@ -131,6 +132,10 @@ Memory 索引位于：
 - API keys: `<app-data>/secrets/secrets.json`
 - 默认新建作品：`<app-data>/projects/`
 
+### 更名兼容说明
+
+应用显示名称现为 **Iris-Creatorium**。为兼容升级前的安装与用户数据，桌面应用标识仍为 `com.iriscreation.desktop`，用户数据目录名仍为 `Iris-Creation`；旧目录迁移路径保持不变。现有主题、编辑器配置的 localStorage 键，以及 VS Code 扩展发布者标识也继续沿用原值。`/api/health` 的 `app` 值仍是 `iris-creation-server`，现有 `IRIS_CREATION_*` 和 `VITE_IRIS_CREATION_API_BASE` 环境变量名不变。请勿仅因产品改名而手动更改这些兼容标识，否则可能导致旧设置无法读取或现有客户端探测失败。
+
 可用 `IRIS_CREATION_DATA_DIR` 指定数据根目录、`IRIS_CREATION_STATIC_DIR` 指定前端目录；显式指定数据目录时不自动导入历史配置。开发 UI 地址为 `http://localhost:1421`，开发态 RPC 固定使用 `127.0.0.1:8765`；打包态会记住可用端口，冲突时寻找其他端口。主题和恢复草稿按浏览器来源隔离，端口改变时不会自动迁移这些临时状态；工程文件与服务端设置不受影响。技能库可用 `IRIS_CREATION_SKILLS_DIR` 指定（默认自动探测可执行文件旁或仓库内 `skills/`，编译期另有一份内嵌兜底）。
 
 ## 下一步
@@ -139,4 +144,4 @@ Memory 索引位于：
 
 ## 许可证
 
-GPL-3.0
+MIT

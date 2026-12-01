@@ -10,7 +10,7 @@ src-tauri/*
 src-tauri/target/*
 !src-tauri/target/release/
 src-tauri/target/release/*
-!src-tauri/target/release/iris-creation-server
+!src-tauri/target/release/iris-creatorium-server
 # 放行目录下的敏感/无关内容再排除
 deploy/.env
 deploy/works/

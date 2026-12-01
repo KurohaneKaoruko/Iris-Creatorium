@@ -2,12 +2,14 @@
 
 ## Overview
 
-Iris-Creation 的 AI 已经从“单纯聊天”重构成一套写作工作流系统：
+Iris-Creatorium 的 AI 已经从“单纯聊天”重构成一套写作工作流系统：
 
 - `Chat`：对话与即时写作协作
 - `Planner`：规划任务与执行队列
 - `Review`：修订建议与审阅应用
 - `Memory`：长期记忆索引与作者治理
+
+所有聊天、写作工作流、Studio 创作工坊与 Planner 规划补全均由 `@earendil-works/pi-agent-core` 驱动。Pi 在 Web UI 执行原生流式对话与工具循环；Rust 服务端按作品作用域提供工具白名单及 Provider 代理。密钥只在本地 Rust 端读取，不发给浏览器；文件写入经作品路径校验、快照与项目类型保护。
 
 ## Edit Flow
 

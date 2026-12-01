@@ -37,11 +37,18 @@ function updateHtmlTitle(html, title) {
 function updateTomlKeysInSections(toml, updatesBySection) {
   const lines = toml.split(/\r?\n/);
   let currentSection = "";
+  const arraySectionIndexes = new Map();
 
   const sectionHeaderRegex = /^\s*\[([^\]]+)\]\s*$/;
   const keyValueRegex = /^\s*([A-Za-z0-9_.-]+)\s*=\s*"(.*)"\s*$/;
 
   for (let i = 0; i < lines.length; i++) {
+    const arraySectionMatch = lines[i].match(/^\s*\[\[([^\]]+)\]\]\s*$/);
+    if (arraySectionMatch) {
+      currentSection = `array.${arraySectionMatch[1]}`;
+      continue;
+    }
+
     const headerMatch = lines[i].match(sectionHeaderRegex);
     if (headerMatch) {
       currentSection = headerMatch[1];
@@ -52,6 +59,13 @@ function updateTomlKeysInSections(toml, updatesBySection) {
     if (!kvMatch) continue;
 
     const key = kvMatch[1];
+    if (currentSection === "array.bin" && key === "name") {
+      const index = arraySectionIndexes.get(currentSection) ?? 0;
+      const names = [updatesBySection["array.bin"]?.first, updatesBySection["array.bin"]?.server].filter(Boolean);
+      if (names[index]) lines[i] = `${key} = "${names[index]}"`;
+      arraySectionIndexes.set(currentSection, index + 1);
+      continue;
+    }
     const updates = updatesBySection[currentSection];
     if (!updates) continue;
     if (!(key in updates)) continue;
@@ -114,6 +128,20 @@ async function main() {
   }
 
   {
+    const webuiPackagePath = path.join(repoRoot, "webui", "package.json");
+    const pkg = JSON.parse(await readText(webuiPackagePath));
+    pkg.name = `${npmName}-webui`;
+    if (await writeTextIfChanged(webuiPackagePath, stringifyJson(pkg))) {
+      changedFiles.push(webuiPackagePath);
+    }
+    const frontendBrandingPath = path.join(repoRoot, "webui", "src", "branding.ts");
+    const source = `export const DISPLAY_NAME = ${JSON.stringify(displayName)} as const\n`;
+    if (await writeTextIfChanged(frontendBrandingPath, source)) {
+      changedFiles.push(frontendBrandingPath);
+    }
+  }
+
+  {
     const tauriConfPath = path.join(repoRoot, "src-tauri", "tauri.conf.json");
     const tauriConf = JSON.parse(await readText(tauriConfPath));
 
@@ -137,7 +165,9 @@ async function main() {
     const cargoTomlPath = path.join(repoRoot, "src-tauri", "Cargo.toml");
     const cargoToml = await readText(cargoTomlPath);
     const updated = updateTomlKeysInSections(cargoToml, {
-      package: { name: crateName, description: displayName },
+      package: { name: crateName, description: displayName, "default-run": crateName },
+      lib: { name: crateName.replaceAll("-", "_") },
+      "array.bin": { first: crateName, server: `${crateName}-server` },
       "package.metadata.tauri": { productName: displayName }
     });
     if (await writeTextIfChanged(cargoTomlPath, updated)) {

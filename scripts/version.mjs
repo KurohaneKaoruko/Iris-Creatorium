@@ -6,7 +6,7 @@ const root = fileURLToPath(new URL('../', import.meta.url))
 const jsonFiles = ['package.json', 'webui/package.json', 'src-tauri/tauri.conf.json']
 const cargoFiles = [
   ['src-tauri/Cargo.toml', /(^\[package\][\s\S]*?^version\s*=\s*")([^"]+)(")/m],
-  ['src-tauri/Cargo.lock', /(^name = "iris-creation"\r?\nversion = ")([^"]+)(")/m],
+  ['src-tauri/Cargo.lock', /(^name = "iris-creatorium"\r?\nversion = ")([^"]+)(")/m],
 ]
 
 export function validateVersion(version) {

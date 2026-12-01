@@ -9,7 +9,15 @@ const TOOL_LABELS: Record<string, { label: string; icon: IconName }> = {
   fs_exists: { label: '检查路径', icon: 'search' },
   fs_create_dir: { label: '创建目录', icon: 'folder-plus' },
   fs_delete: { label: '删除', icon: 'trash' },
+  fs_delete_entry: { label: '删除', icon: 'trash' },
   fs_rename: { label: '重命名', icon: 'pencil' },
+  fs_rename_entry: { label: '重命名', icon: 'pencil' },
+  novel_list_chapters: { label: '列出章节', icon: 'list-checks' },
+  novel_read_index: { label: '读取创作索引', icon: 'book-open' },
+  novel_write_chapter: { label: '写入章节', icon: 'pen-line' },
+  screenplay_list_scenes: { label: '列出场次', icon: 'clapperboard' },
+  memory_search: { label: '检索长期记忆', icon: 'search' },
+  memory_upsert: { label: '保存长期记忆', icon: 'save' },
 }
 
 /** 消息流内的工具执行步骤卡（Cline 式）：默认折叠，点击展开参数与观察 */

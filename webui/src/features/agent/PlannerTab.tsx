@@ -19,6 +19,7 @@ import { lintChapter, type LintIssue } from '../../api/lint'
 import { streamStudio, type StudioHandle } from '../../api/studio'
 import { loadStyleFingerprint, fingerprintText, type StyleFingerprint } from '../../api/stylefp'
 import { Icon } from '../../components/Icon'
+import { DISPLAY_NAME } from '../../branding'
 
 const STATUS_LABEL: Record<TaskStatus, string> = {
   todo: '待执行',
@@ -32,7 +33,7 @@ const STATUS_CYCLE: TaskStatus[] = ['todo', 'running', 'blocked', 'done', 'retry
 
 /** 章节正文生成系统人设：只产出成品正文 */
 const CHAPTER_SYSTEM =
-  '你是 Iris-Creation 的专业中文小说写作引擎，为长篇项目逐章产出成品正文。' +
+  `你是 ${DISPLAY_NAME} 的专业中文小说写作引擎，为长篇项目逐章产出成品正文。` +
   '只输出正文本身：不要解释、不要前言结语、不要 Markdown 代码围栏、不要输出章节标题行。'
 
 /** 组装逐章生成的用户提示词（人物卡 + 前章结尾 + 任务细纲 + 文风指纹） */
@@ -60,7 +61,7 @@ export function gateIssues(content: string): LintIssue[] {
 /**
  * 任务队列页签：AI 拆解写作目标 → 任务链管理 → 逐章生成正文。
  * 数据持久化在 .novel/tasks/run-queue.md（与旧桌面端格式兼容）。
- * 生成走 studio 纯净补全通道（无 ReAct 工具循环），产出过 lint 一级套路闸门。
+ * 生成走 Pi 无工具补全通道，产出过 lint 一级套路闸门。
  */
 export function PlannerTab({ onOpenFile }: { onOpenFile: (p: string) => void }) {
   const [tasks, setTasks] = useState<NovelTask[]>([])
@@ -100,7 +101,7 @@ export function PlannerTab({ onOpenFile }: { onOpenFile: (p: string) => void }) 
   const countN = Math.max(1, Math.min(20, Number(count) || 3))
   const wordsN = Math.max(500, Math.min(20000, Number(targetWords) || 2000))
 
-  /** AI 拆解 → 失败回退规则模板（同样走纯净补全通道） */
+  /** AI 拆解 → 失败回退规则模板（同样走 Pi 无工具补全） */
   const planWithAI = useCallback(async () => {
     setPlanErr('')
     setPlanning(true)

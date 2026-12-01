@@ -1,7 +1,7 @@
 {
   "name": "novel-ai-assistant",
   "displayName": "Novel AI Assistant",
-  "description": "AI小说创作助手 - 基于Iris-Creation的VSCode插件",
+  "description": "AI小说创作助手 - 基于Iris-Creatorium的VSCode插件",
   "version": "1.0.0",
   "publisher": "iris-creation",
   "engines": {

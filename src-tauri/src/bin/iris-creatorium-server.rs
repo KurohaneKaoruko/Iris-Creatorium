@@ -1,7 +1,7 @@
-//! iris-creation-server：本地 Web 服务端（独立部署形态；桌面壳 main.rs 内嵌同一 `iris_creation::server::run`）。
+//! iris-creatorium-server：本地 Web 服务端（独立部署形态；桌面壳 main.rs 内嵌同一 `iris_creatorium::server::run`）。
 //!
 //! 用法：
-//!   iris-creation-server [--host 127.0.0.1] [--port 8765] [--static-dir <dir>] [--data-dir <dir>]
+//!   iris-creatorium-server [--host 127.0.0.1] [--port 8765] [--static-dir <dir>] [--data-dir <dir>]
 //!
 //! - 默认仅绑定 127.0.0.1（本机访问）；LAN 访问需显式 --host 0.0.0.0（用户自担风险）。
 //! - `--static-dir` 指向前端构建产物目录；默认 `../webui/dist`（或 IRIS_CREATION_STATIC_DIR）。
@@ -11,7 +11,7 @@
 use clap::Parser;
 
 #[derive(Parser, Debug)]
-#[command(name = "iris-creation-server", version, about = "Iris-Creation local web server")]
+#[command(name = "iris-creatorium-server", version, about = "Iris-Creatorium local web server")]
 struct Args {
   /// Bind host (default 127.0.0.1, loopback only)
   #[arg(long, default_value = "127.0.0.1")]
@@ -37,7 +37,7 @@ fn main() {
     .build()
     .expect("build tokio runtime");
   rt.block_on(async move {
-    if let Err(e) = iris_creation::server::run(iris_creation::server::ServerConfig {
+    if let Err(e) = iris_creatorium::server::run(iris_creatorium::server::ServerConfig {
       host: args.host,
       port: args.port,
       static_dir: args.static_dir,
@@ -45,7 +45,7 @@ fn main() {
     })
     .await
     {
-      eprintln!("[iris-creation-server] fatal: {e}");
+      eprintln!("[iris-creatorium-server] fatal: {e}");
       std::process::exit(1);
     }
   });

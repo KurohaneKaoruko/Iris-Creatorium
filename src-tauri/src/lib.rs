@@ -1,5 +1,6 @@
-//! Iris-Creation 共享库：桌面（Tauri）与本地服务端（iris-creation-server）共用。
+//! Iris-Creatorium 共享库：桌面（Tauri）与本地服务端（iris-creatorium-server）共用。
 
+pub mod branding;
 pub mod commands;
 pub mod desktop;
 pub mod services;

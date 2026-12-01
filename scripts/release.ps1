@@ -73,7 +73,7 @@ try {
     if (-not $SkipChecks) {
         Invoke-Step "$packageManager run lint"
         Invoke-Step "$packageManager run test"
-        Invoke-Step "node --test scripts/release.test.mjs"
+        Invoke-Step "node --test scripts/branding.test.mjs scripts/release.test.mjs"
         Invoke-Step "$packageManager run build"
         Invoke-Step "cargo test --locked --manifest-path src-tauri/Cargo.toml"
     }

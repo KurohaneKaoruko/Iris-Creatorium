@@ -55,6 +55,87 @@ fn file_commands(path: &str) -> Vec<(&'static str, Value)> {
 }
 
 #[tokio::test]
+async fn pi_tools_require_a_current_workspace_and_enforce_managed_storage() {
+  let p = Project::new();
+  let tool = json!({"name":"fs_read_text","args":{"path":"stories/one.md"}});
+  assert!(dispatch(&p.ctx, "agent_tool_call", tool.clone()).await.unwrap_err().contains("绑定作品"));
+  assert!(dispatch(&p.ctx, "agent_tool_call", json!({
+    "workspaceRoot": p.outside.to_str(), "name":"fs_read_text", "args":{"path":"secret.md"}
+  })).await.unwrap_err().contains("作品已切换"));
+  assert_eq!(p.call("agent_tool_call", tool).await.unwrap(), json!({"text":"原稿"}));
+  for path in ["../other/secret.md", ".novel/work.json", ".novel/.history/corrupt.md", ".git/config", "creative/board.json"] {
+    for (name, args) in [
+      ("fs_write_text", json!({"path":path,"text":"bad"})),
+      ("fs_create_file", json!({"path":path})),
+      ("fs_create_dir", json!({"path":path})),
+      ("fs_delete_entry", json!({"path":path})),
+      ("fs_rename_entry", json!({"from":"stories/one.md","to":path})),
+    ] {
+      assert!(p.call("agent_tool_call", json!({"name":name,"args":args})).await.is_err(), "{name}: {path}");
+    }
+  }
+  assert!(p.call("agent_tool_call", json!({"name":"fs_write_text","args":{"path":"stories/one.md"}})).await.is_err());
+  p.assert_unchanged();
+}
+
+#[tokio::test]
+async fn pi_tools_preserve_file_history_and_persist_project_memory() {
+  let p = Project::new();
+  p.call("agent_tool_call", json!({"name":"fs_write_text","args":{"path":"stories/one.md","text":"新稿"}})).await.unwrap();
+  let entries = p.call("list_history_entries", json!({})).await.unwrap();
+  assert_eq!(p.call("read_history_snapshot", json!({"id":entries[0]["id"]})).await.unwrap(), json!("原稿"));
+  assert_eq!(fs::read_to_string(p.root.join("stories/one.md")).unwrap(), "新稿");
+  p.call("agent_tool_call", json!({"name":"memory_upsert","args":{"key":"林照","value":"左手旧伤"}})).await.unwrap();
+  p.call("agent_tool_call", json!({"name":"memory_upsert","args":{"key":"林照","value":"左手已愈"}})).await.unwrap();
+  assert_eq!(p.call("agent_tool_call", json!({"name":"memory_search","args":{"query":"林照"}})).await.unwrap(), json!([{"key":"林照","value":"左手已愈"}]));
+  assert_eq!(fs::read_to_string(p.outside.join("secret.md")).unwrap(), "其他作品的内容");
+  assert!(fs::read_dir(p.root.join(".novel/.history/snapshots")).unwrap().count() >= 1);
+}
+
+#[tokio::test]
+async fn pi_screenplay_tools_cannot_write_or_access_novel_memory() {
+  let p = Project::new();
+  crate::services::screenplay::init(&p.root).unwrap();
+  let scenes = p.call("agent_tool_call", json!({"name":"screenplay_list_scenes"})).await.unwrap();
+  assert_eq!(scenes["total"], 1);
+  assert!(p.call("agent_tool_call", json!({"name":"fs_read_text","args":{"path":"concept/characters.md"}})).await.is_ok());
+  for name in ["fs_write_text", "fs_delete_entry", "fs_create_file", "fs_rename_entry", "novel_write_chapter", "memory_search", "memory_upsert"] {
+    assert!(p.call("agent_tool_call", json!({"name":name,"args":{"path":"stories/one.md","text":"bad","key":"bad","value":"bad","query":""}})).await.is_err(), "{name}");
+  }
+  assert!(p.call("agent_tool_call", json!({"name":"fs_read_text","args":{"path":".novel/work.json"}})).await.is_err());
+  p.assert_unchanged();
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn pi_tools_cannot_follow_directory_links_in_files_chapters_or_memory() {
+  let p = Project::new();
+  fs::rename(p.root.join("stories"), p.root.join("original-stories")).unwrap();
+  for relative in ["linked", "stories", ".novel/.cache"] {
+    let link = p.base.join("work").join(relative);
+    std::os::unix::fs::symlink(&p.outside, link).unwrap();
+  }
+  for (name, args) in [
+    ("fs_read_text", json!({"path":"linked/secret.md"})),
+    ("fs_list_dir", json!({"path":"linked"})),
+    ("fs_exists", json!({"path":"linked/secret.md"})),
+    ("fs_write_text", json!({"path":"linked/secret.md","text":"bad"})),
+    ("fs_create_file", json!({"path":"linked/new.md"})),
+    ("fs_create_dir", json!({"path":"linked/new-dir"})),
+    ("fs_delete_entry", json!({"path":"linked/secret.md"})),
+    ("fs_rename_entry", json!({"from":"linked/secret.md","to":"moved.md"})),
+    ("novel_write_chapter", json!({"path":"stories/secret.md","text":"bad"})),
+    ("novel_list_chapters", json!({})),
+    ("memory_upsert", json!({"key":"林照","value":"bad"})),
+  ] {
+    assert!(p.call("agent_tool_call", json!({"name":name,"args":args})).await.is_err(), "{name}");
+  }
+  assert_eq!(fs::read_to_string(p.outside.join("secret.md")).unwrap(), "其他作品的内容");
+  assert_eq!(fs::read_to_string(p.root.join("original-stories/one.md")).unwrap(), "原稿");
+  assert_eq!(fs::read_dir(&p.outside).unwrap().count(), 1);
+}
+
+#[tokio::test]
 async fn filesystem_rpc_requires_an_open_work_and_rejects_unsafe_paths() {
   let empty = test_context();
   for (command, args) in file_commands("stories/one.md") {

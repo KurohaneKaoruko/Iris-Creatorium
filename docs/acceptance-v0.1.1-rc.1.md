@@ -13,7 +13,7 @@ pnpm run build
 node scripts/version.mjs check v0.1.1-rc.1
 node --test scripts/release.test.mjs
 cargo test --locked --manifest-path src-tauri/Cargo.toml
-cargo build --locked --manifest-path src-tauri/Cargo.toml --bin iris-creation-server
+cargo build --locked --manifest-path src-tauri/Cargo.toml --bin iris-creatorium-server
 node scripts/smoke-test.mjs
 ```
 

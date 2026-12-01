@@ -21,11 +21,11 @@ export async function collectAssets(directory, version) {
     const prerelease = version.match(/^(\d+\.\d+\.\d+)-([0-9A-Za-z.-]+)$/)
     const rpmRelease = prerelease ? `0.${prerelease[2].replaceAll('-', '.')}` : '1'
     const expectedNames = new Set([
-      `Iris-Creation_${version}_x64-setup.exe`,
-      `Iris-Creation_${version}_aarch64.dmg`,
-      `Iris-Creation_${version}_amd64.AppImage`,
-      `Iris-Creation_${version}_amd64.deb`,
-      `Iris-Creation-${prerelease ? prerelease[1] : version}-${rpmRelease}.x86_64.rpm`,
+      `Iris-Creatorium_${version}_x64-setup.exe`,
+      `Iris-Creatorium_${version}_aarch64.dmg`,
+      `Iris-Creatorium_${version}_amd64.AppImage`,
+      `Iris-Creatorium_${version}_amd64.deb`,
+      `Iris-Creatorium-${prerelease ? prerelease[1] : version}-${rpmRelease}.x86_64.rpm`,
     ])
     const actualNames = files.map((path) => basename(path))
     if (actualNames.length !== expectedNames.size || actualNames.some((name) => !expectedNames.has(name))) {

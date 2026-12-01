@@ -55,7 +55,7 @@ jobs:
       - name: Release safety and version checks
         run: |
           node scripts/version.mjs check
-          node --test scripts/release.test.mjs
+          node --test scripts/branding.test.mjs scripts/release.test.mjs
 
       - name: Build
         run: pnpm run build
@@ -67,7 +67,7 @@ jobs:
         run: cargo test --locked --manifest-path src-tauri/Cargo.toml
 
       - name: Build acceptance server
-        run: cargo build --locked --manifest-path src-tauri/Cargo.toml --bin iris-creation-server
+        run: cargo build --locked --manifest-path src-tauri/Cargo.toml --bin iris-creatorium-server
 
       - name: Local RPC and mock-provider acceptance
         run: node scripts/smoke-test.mjs

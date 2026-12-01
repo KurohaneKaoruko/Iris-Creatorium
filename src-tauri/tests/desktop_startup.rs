@@ -1,5 +1,5 @@
 //! 发布态前端路径与服务启动回归：不依赖仓库 CWD，不使用真实用户数据。
-use iris_creation::{
+use iris_creatorium::{
   desktop,
   server::{self, ServerConfig},
 };
@@ -43,7 +43,7 @@ async fn packaged_frontend_health_rpc_and_assets_work_on_a_free_port() {
     .text()
     .await
     .unwrap()
-    .contains("iris-creation-server"));
+    .contains("iris-creation-server")); // Stable /api/health compatibility identifier.
   let page = client.get(format!("http://{addr}/")).send().await.unwrap();
   assert!(page.status().is_success());
   assert!(page.text().await.unwrap().contains("packaged frontend"));

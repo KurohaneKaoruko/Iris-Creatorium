@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url'
 import { verifyFilesystemBoundaries } from './fs-boundary-smoke.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
-const binary = resolve(process.argv[2] || join(root, `src-tauri/target/debug/iris-creation-server${process.platform === 'win32' ? '.exe' : ''}`))
+const binary = resolve(process.argv[2] || join(root, `src-tauri/target/debug/iris-creatorium-server${process.platform === 'win32' ? '.exe' : ''}`))
 const sandbox = await mkdtemp(join(tmpdir(), 'iris-acceptance-'))
 const passed = []
 let child, ws, base, output = '', mode = 'success'

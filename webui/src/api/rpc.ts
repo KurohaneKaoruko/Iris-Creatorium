@@ -1,9 +1,9 @@
 /**
  * Web RPC 客户端：POST /api/rpc/{command}，返回体 {ok}|{err}。
- * 与 iris-creation-server 的 rpc_dispatch 契约对齐（camelCase/snake_case 均可）。
+ * 与 iris-creatorium-server 的 rpc_dispatch 契约对齐（camelCase/snake_case 均可）。
  */
 
-const BASE = (import.meta.env?.VITE_IRIS_CREATION_API_BASE as string | undefined)?.replace(/\/$/, '') ?? ''
+export const API_BASE = (import.meta.env?.VITE_IRIS_CREATION_API_BASE as string | undefined)?.replace(/\/$/, '') ?? ''
 
 export class RpcError extends Error {
   readonly command: string
@@ -14,7 +14,7 @@ export class RpcError extends Error {
 }
 
 export async function rpc<T>(command: string, args?: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
-  const res = await fetch(`${BASE}/api/rpc/${command}`, {
+  const res = await fetch(`${API_BASE}/api/rpc/${command}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(args ?? {}),
@@ -35,7 +35,7 @@ export async function rpc<T>(command: string, args?: Record<string, unknown>, si
 
 /**
  * WS 事件订阅（/ws，自动重连）。返回取消订阅函数。
- * iris-creation-server 把 ai_stream_* / fs_changed 等事件统一经 WS 广播。
+ * iris-creatorium-server 把 ai_stream_* / fs_changed 等事件统一经 WS 广播。
  */
 export type Unlisten = () => void
 

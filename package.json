@@ -1,6 +1,7 @@
 {
-  "name": "iris-creation",
+  "name": "iris-creatorium",
   "private": true,
+  "license": "MIT",
   "version": "0.1.1-rc.6",
   "type": "module",
   "scripts": {
@@ -13,7 +14,7 @@
     "preview": "pnpm --dir webui preview",
     "test": "pnpm --dir webui exec vitest --run",
     "test:watch": "pnpm --dir webui exec vitest",
-    "test:release": "node --test scripts/release.test.mjs",
+    "test:release": "node --test scripts/branding.test.mjs scripts/release.test.mjs",
     "version:check": "node scripts/version.mjs check",
     "tauri": "tauri",
     "tauri:dev": "tauri dev",

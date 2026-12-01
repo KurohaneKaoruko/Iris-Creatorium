@@ -15,7 +15,17 @@ mod boundary_tests;
 
 /// Resolve a validated relative path without following links or reparse points.
 /// This is a filesystem safety check, not an OS sandbox for hostile local processes.
-fn checked_workspace_path(root: &Path, relative: &Path) -> Result<PathBuf, String> {
+pub(crate) fn is_link_or_reparse(meta: &fs::Metadata) -> bool {
+  let linked = meta.file_type().is_symlink();
+  #[cfg(windows)]
+  let linked = linked || {
+    use std::os::windows::fs::MetadataExt;
+    meta.file_attributes() & 0x400 != 0
+  };
+  linked
+}
+
+pub(crate) fn checked_workspace_path(root: &Path, relative: &Path) -> Result<PathBuf, String> {
   let root = fs::canonicalize(root).map_err(|e| format!("invalid workspace: {e}"))?;
   let mut current = root.clone();
   for part in relative.components() {
@@ -24,13 +34,7 @@ fn checked_workspace_path(root: &Path, relative: &Path) -> Result<PathBuf, Strin
       Err(e) if e.kind() == io::ErrorKind::NotFound => break,
       Err(e) => return Err(format!("检查作品路径失败：{e}")),
       Ok(meta) => {
-        let linked = meta.file_type().is_symlink();
-        #[cfg(windows)]
-        let linked = linked || {
-          use std::os::windows::fs::MetadataExt;
-          meta.file_attributes() & 0x400 != 0
-        };
-        if linked || (!meta.is_file() && !meta.is_dir()) {
+        if is_link_or_reparse(&meta) || (!meta.is_file() && !meta.is_dir()) {
           return Err("只允许作品内的普通文件和目录，不能通过链接访问。".into());
         }
         let resolved = fs::canonicalize(&current).map_err(|e| format!("解析作品路径失败：{e}"))?;
@@ -50,6 +54,102 @@ fn protect_managed_path(relative: &Path) -> Result<(), String> {
     return Err("此路径由版本、快照或工程管理服务维护，不能通过普通文件操作修改。".into());
   }
   Ok(())
+}
+
+/// File operations exposed to the Pi tool bridge use the same link/reparse-point
+/// checks, managed-storage reservations, and screenplay restrictions as editor RPCs.
+pub(crate) fn agent_list_dir(root: &Path, relative_path: &str) -> Result<serde_json::Value, String> {
+  let rel = validate_relative_path(relative_path)?;
+  let target = checked_workspace_path(root, &rel)?;
+  let mut items = Vec::new();
+  for entry in fs::read_dir(target).map_err(|error| format!("read dir failed: {error}"))? {
+    let entry = entry.map_err(|error| format!("read entry failed: {error}"))?;
+    let metadata = fs::symlink_metadata(entry.path()).map_err(|error| format!("stat entry failed: {error}"))?;
+    if is_link_or_reparse(&metadata) || (!metadata.is_file() && !metadata.is_dir()) {
+      continue;
+    }
+    let name = entry.file_name().to_string_lossy().to_string();
+    items.push(serde_json::json!({ "name": name, "kind": if metadata.is_dir() { "dir" } else { "file" } }));
+  }
+  Ok(serde_json::json!({ "items": items }))
+}
+
+pub(crate) fn agent_exists(root: &Path, relative_path: &str) -> Result<serde_json::Value, String> {
+  let rel = validate_relative_path(relative_path)?;
+  let target = checked_workspace_path(root, &rel)?;
+  match fs::symlink_metadata(target) {
+    Ok(metadata) if is_link_or_reparse(&metadata) => Err("只允许作品内的普通文件和目录，不能通过链接访问。".into()),
+    Ok(metadata) if metadata.is_dir() => Ok(serde_json::json!({ "exists": true, "kind": "dir" })),
+    Ok(metadata) if metadata.is_file() => Ok(serde_json::json!({ "exists": true, "kind": "file" })),
+    Ok(_) => Err("只允许作品内的普通文件和目录，不能通过链接访问。".into()),
+    Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(serde_json::json!({ "exists": false })),
+    Err(error) => Err(format!("stat failed: {error}")),
+  }
+}
+
+pub(crate) fn agent_create_dir(root: &Path, relative_path: &str) -> Result<(), String> {
+  let rel = validate_relative_path(relative_path)?;
+  if rel.as_os_str().is_empty() { return Err("empty path is not allowed".into()); }
+  protect_managed_path(&rel)?;
+  super::storyboard::protect_storage(&rel)?;
+  if super::screenplay::in_scene_directory(&rel) && rel.components().count() > 1 && project_kind(root) == ProjectKind::Screenplay {
+    return Err("场次目录不支持子目录。".into());
+  }
+  let target = checked_workspace_path(root, &rel)?;
+  fs::create_dir_all(target).map_err(|error| format!("create dir failed: {error}"))
+}
+
+pub(crate) fn agent_create_file(root: &Path, relative_path: &str) -> Result<(), String> {
+  let rel = validate_relative_path(relative_path)?;
+  protect_managed_path(&rel)?;
+  super::storyboard::protect_storage(&rel)?;
+  super::screenplay::check_manuscript_path(root, &rel)?;
+  let target = checked_workspace_path(root, &rel)?;
+  if let Some(parent) = target.parent() {
+    fs::create_dir_all(parent).map_err(|error| format!("create parent dir failed: {error}"))?;
+  }
+  fs::OpenOptions::new().write(true).create_new(true).open(target)
+    .map(|_| ()).map_err(|error| format!("create file failed: {error}"))
+}
+
+pub(crate) fn agent_delete(root: &Path, relative_path: &str) -> Result<(), String> {
+  let rel = validate_relative_path(relative_path)?;
+  if rel.as_os_str().is_empty() { return Err("不能删除作品根目录。".into()); }
+  protect_managed_path(&rel)?;
+  super::storyboard::protect_storage(&rel)?;
+  if super::screenplay::in_scene_directory(&rel) && project_kind(root) == ProjectKind::Screenplay {
+    return Err("应用不直接删除场次。".into());
+  }
+  let target = checked_workspace_path(root, &rel)?;
+  let metadata = fs::symlink_metadata(&target).map_err(|error| format!("stat failed: {error}"))?;
+  if is_link_or_reparse(&metadata) { return Err("只允许删除作品内的普通文件和目录。".into()); }
+  if metadata.is_dir() {
+    fs::remove_dir_all(target).map_err(|error| format!("delete dir failed: {error}"))
+  } else if metadata.is_file() {
+    fs::remove_file(target).map_err(|error| format!("delete file failed: {error}"))
+  } else {
+    Err("只允许删除作品内的普通文件和目录。".into())
+  }
+}
+
+pub(crate) fn agent_rename(root: &Path, from_path: &str, to_path: &str) -> Result<(), String> {
+  let from = validate_relative_path(from_path)?;
+  let to = validate_relative_path(to_path)?;
+  if from.as_os_str().is_empty() || to.as_os_str().is_empty() { return Err("不能重命名作品根目录。".into()); }
+  protect_managed_path(&from)?;
+  protect_managed_path(&to)?;
+  super::storyboard::protect_storage(&from)?;
+  super::storyboard::protect_storage(&to)?;
+  if (super::screenplay::in_scene_directory(&from) || super::screenplay::in_scene_directory(&to)) && project_kind(root) == ProjectKind::Screenplay {
+    return Err("请编辑场次的首行标题；原文件名用于关联场次与素材。".into());
+  }
+  let source = checked_workspace_path(root, &from)?;
+  let target = checked_workspace_path(root, &to)?;
+  if fs::symlink_metadata(&target).is_ok() { return Err("目标路径已存在，未覆盖。".into()); }
+  if let Some(parent) = target.parent() {
+    fs::create_dir_all(parent).map_err(|error| format!("create parent dir failed: {error}"))?;
+  }
+  fs::rename(source, target).map_err(|error| format!("rename failed: {error}"))
 }
 
 fn read_text_bounded(path: &Path) -> io::Result<String> {

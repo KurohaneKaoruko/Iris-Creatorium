@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 import { collectAssets, publishRelease, verifyAssets } from './publish-release.mjs'
 import { linuxBundlePlan } from './build-linux-bundles.mjs'
@@ -20,8 +21,8 @@ test('all five version authorities update together without touching dependency v
   for (const file of ['package.json', 'webui/package.json', 'src-tauri/tauri.conf.json']) {
     await writeFile(join(root, file), JSON.stringify({ version: '0.1.0', other: 'preserved' }))
   }
-  await writeFile(join(root, 'src-tauri/Cargo.toml'), '[package]\nname = "iris-creation"\nversion = "0.1.0"\n[dependencies]\nthing = "0.1.0"\n')
-  await writeFile(join(root, 'src-tauri/Cargo.lock'), '[[package]]\nname = "dependency"\nversion = "0.1.0"\n[[package]]\nname = "iris-creation"\nversion = "0.1.0"\n')
+  await writeFile(join(root, 'src-tauri/Cargo.toml'), '[package]\nname = "iris-creatorium"\nversion = "0.1.0"\n[dependencies]\nthing = "0.1.0"\n')
+  await writeFile(join(root, 'src-tauri/Cargo.lock'), '[[package]]\nname = "dependency"\nversion = "0.1.0"\n[[package]]\nname = "iris-creatorium"\nversion = "0.1.0"\n')
   assert.equal(setVersion('0.1.1-rc.1', root), '0.1.1-rc.1')
   assert.equal(checkVersions(root, 'v0.1.1-rc.1'), '0.1.1-rc.1')
   assert.throws(() => checkVersions(root, 'v0.1.0'), /does not match/)
@@ -37,11 +38,11 @@ for (const version of ['1.0', 'v1.0.0', '01.0.0', '1.0.0-rc.01', '../1.0.0', '1.
 test('only complete installer sets are accepted and checksummed', async (t) => {
   const root = await fixture(t)
   const names = [
-    'Iris-Creation_0.1.1-rc.1_x64-setup.exe',
-    'Iris-Creation_0.1.1-rc.1_aarch64.dmg',
-    'Iris-Creation_0.1.1-rc.1_amd64.AppImage',
-    'Iris-Creation_0.1.1-rc.1_amd64.deb',
-    'Iris-Creation-0.1.1-0.rc.1.x86_64.rpm',
+    'Iris-Creatorium_0.1.1-rc.1_x64-setup.exe',
+    'Iris-Creatorium_0.1.1-rc.1_aarch64.dmg',
+    'Iris-Creatorium_0.1.1-rc.1_amd64.AppImage',
+    'Iris-Creatorium_0.1.1-rc.1_amd64.deb',
+    'Iris-Creatorium-0.1.1-0.rc.1.x86_64.rpm',
   ]
   for (const name of names) await writeFile(join(root, name), name)
   const assets = await collectAssets(root, '0.1.1-rc.1')
@@ -49,10 +50,10 @@ test('only complete installer sets are accepted and checksummed', async (t) => {
   const sums = await readFile(join(root, 'SHA256SUMS'), 'utf8')
   for (const asset of assets.slice(0, 5)) assert.ok(sums.includes(`${asset.digest.slice(7)}  ${asset.name}\n`))
   assert.equal((await collectAssets(root, '0.1.1-rc.1')).length, 6)
-  await writeFile(join(root, 'iris-creation.exe'), 'not a standalone installer')
+  await writeFile(join(root, 'iris-creatorium.exe'), 'not a standalone installer')
   await assert.rejects(collectAssets(root, '0.1.1-rc.1'), /Expected only the five/)
-  await rm(join(root, 'iris-creation.exe'))
-  await writeFile(join(root, 'Iris-Creation-0.1.1-0.rc.1.x86_64.rpm'), '')
+  await rm(join(root, 'iris-creatorium.exe'))
+  await writeFile(join(root, 'Iris-Creatorium-0.1.1-0.rc.1.x86_64.rpm'), '')
   await assert.rejects(collectAssets(root, '0.1.1-rc.1'), /Empty installer/)
 })
 
@@ -72,18 +73,19 @@ test('Linux prerelease build keeps app SemVer and maps only RPM metadata to sort
 test('stable release RPM keeps the normal version/release filename', async (t) => {
   const root = await fixture(t)
   const names = [
-    'Iris-Creation_0.1.1_x64-setup.exe',
-    'Iris-Creation_0.1.1_aarch64.dmg',
-    'Iris-Creation_0.1.1_amd64.AppImage',
-    'Iris-Creation_0.1.1_amd64.deb',
-    'Iris-Creation-0.1.1-1.x86_64.rpm',
+    'Iris-Creatorium_0.1.1_x64-setup.exe',
+    'Iris-Creatorium_0.1.1_aarch64.dmg',
+    'Iris-Creatorium_0.1.1_amd64.AppImage',
+    'Iris-Creatorium_0.1.1_amd64.deb',
+    'Iris-Creatorium-0.1.1-1.x86_64.rpm',
   ]
   for (const name of names) await writeFile(join(root, name), name)
   assert.equal((await collectAssets(root, '0.1.1')).length, 6)
 })
 
 function setup(overrides = {}) {
-  const assets = ['Iris-setup.exe', 'Iris.dmg', 'Iris.AppImage', 'Iris.deb', 'Iris.rpm', 'SHA256SUMS'].map((name) => ({ name, path: '/dev/null', size: 1, digest: `sha256:${'a'.repeat(64)}` }))
+  const fixtureFile = fileURLToPath(import.meta.url)
+  const assets = ['Iris-setup.exe', 'Iris.dmg', 'Iris.AppImage', 'Iris.deb', 'Iris.rpm', 'SHA256SUMS'].map((name) => ({ name, path: fixtureFile, size: 1, digest: `sha256:${'a'.repeat(64)}` }))
   const calls = []
   const response = (data, status = 200) => new Response(JSON.stringify(data), { status })
   const fetchImpl = async (url, options) => {

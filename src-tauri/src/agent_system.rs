@@ -1,6 +1,5 @@
 use crate::ai_types::ChatMessage;
 use crate::app_settings::AiEditApplyMode;
-use crate::commands;
 use crate::prompt_config;
 use crate::services::bookshelf::{project_kind, ProjectKind};
 use crate::services::screenplay;
@@ -32,10 +31,15 @@ fn count_body_words(text: &str) -> usize {
   text.chars().filter(|c| !c.is_whitespace()).count()
 }
 
-fn collect_chapter_files(dir: &Path, prefix: &str, out: &mut Vec<Value>) -> Result<(), String> {
+fn collect_chapter_files(root: &Path, prefix: &str, out: &mut Vec<Value>) -> Result<(), String> {
+  let dir = crate::services::fs::checked_workspace_path(root, Path::new(prefix))?;
   for entry in fs::read_dir(dir).map_err(|e| format!("read dir failed: {e}"))? {
     let entry = entry.map_err(|e| format!("read entry failed: {e}"))?;
     let path = entry.path();
+    let metadata = fs::symlink_metadata(&path).map_err(|e| format!("stat failed: {e}"))?;
+    if crate::services::fs::is_link_or_reparse(&metadata) || (!metadata.is_file() && !metadata.is_dir()) {
+      continue;
+    }
     let name = path
       .file_name()
       .map(|s| s.to_string_lossy().to_string())
@@ -45,9 +49,9 @@ fn collect_chapter_files(dir: &Path, prefix: &str, out: &mut Vec<Value>) -> Resu
     }
     let rel = format!("{prefix}/{name}");
     if path.is_dir() {
-      collect_chapter_files(&path, &rel, out)?;
+      collect_chapter_files(root, &rel, out)?;
     } else if name.to_lowercase().ends_with(".md") {
-      let raw = fs::read_to_string(&path).map_err(|e| format!("read failed: {e}"))?;
+      let raw = crate::services::fs::read_text_internal(root, &rel)?;
       out.push(serde_json::json!({
         "name": name,
         "path": rel,
@@ -105,26 +109,34 @@ pub struct MemoryStoreData {
 }
 
 pub struct MemoryStore {
-  path: PathBuf,
+  workspace_root: PathBuf,
   data: MemoryStoreData,
 }
 
 impl MemoryStore {
   pub fn load(workspace_root: &Path) -> Self {
-    let path = workspace_root.join(".novel").join(".cache").join("agent_memory.json");
-    let data = fs::read_to_string(&path)
-      .ok()
+    let path = crate::services::workspace::managed_dir(workspace_root, &[".novel", ".cache"], false)
+      .ok().flatten().map(|cache| cache.join("agent_memory.json"));
+    let data = path.as_ref()
+      .filter(|path| fs::symlink_metadata(path).is_ok_and(|metadata| metadata.is_file()))
+      .and_then(|path| fs::read_to_string(path).ok())
       .and_then(|raw| serde_json::from_str::<MemoryStoreData>(&raw).ok())
       .unwrap_or_default();
-    Self { path, data }
+    Self { workspace_root: workspace_root.to_path_buf(), data }
   }
 
   pub fn save(&self) -> Result<(), String> {
-    if let Some(parent) = self.path.parent() {
-      fs::create_dir_all(parent).map_err(|e| format!("create memory dir failed: {e}"))?;
-    }
+    let parent = crate::services::workspace::managed_dir(&self.workspace_root, &[".novel", ".cache"], true)?
+      .ok_or_else(|| "作品记忆目录不可用。".to_string())?;
+    let path = parent.join("agent_memory.json");
     let raw = serde_json::to_string_pretty(&self.data).map_err(|e| format!("serialize memory failed: {e}"))?;
-    fs::write(&self.path, raw).map_err(|e| format!("write memory failed: {e}"))
+    let root = self.workspace_root.clone();
+    crate::services::workspace::replace_file(&path, raw.as_bytes(), || {
+      if crate::services::workspace::managed_dir(&root, &[".novel", ".cache"], false)?.as_deref() != Some(parent.as_path()) {
+        return Err("作品记忆目录已变化；未写入。".into());
+      }
+      Ok(())
+    })
   }
 
   pub fn upsert(&mut self, key: &str, value: &str) {
@@ -215,28 +227,12 @@ impl ToolRegistry {
       if path.trim().is_empty() {
         return Err("empty path".to_string());
       }
-      let rel = commands::validate_relative_path(path)?;
-      let target = ctx.workspace_root.join(rel);
-      let raw = fs::read_to_string(target).map_err(|e| format!("read failed: {e}"))?;
+      let raw = crate::services::fs::read_text_internal(&ctx.workspace_root, path)?;
       Ok(serde_json::json!({ "text": raw }))
     });
     tools.register("fs_list_dir", |ctx, args| {
       let path = args.get("path").and_then(|v| v.as_str()).unwrap_or("");
-      let rel = if path.trim().is_empty() {
-        PathBuf::from("")
-      } else {
-        commands::validate_relative_path(path)?
-      };
-      let target = ctx.workspace_root.join(rel);
-      let mut items: Vec<Value> = Vec::new();
-      for e in fs::read_dir(target).map_err(|e| format!("read dir failed: {e}"))? {
-        let e = e.map_err(|e| format!("read entry failed: {e}"))?;
-        let p = e.path();
-        let name = p.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
-        let kind = if p.is_dir() { "dir" } else { "file" };
-        items.push(serde_json::json!({ "name": name, "kind": kind }));
-      }
-      Ok(serde_json::json!({ "items": items }))
+      crate::services::fs::agent_list_dir(&ctx.workspace_root, path)
     });
     tools.register("fs_exists", |ctx, args| {
       let path = args
@@ -246,17 +242,7 @@ impl ToolRegistry {
       if path.trim().is_empty() {
         return Err("empty path".to_string());
       }
-      let rel = commands::validate_relative_path(path)?;
-      let target = ctx.workspace_root.join(rel);
-      let md = match fs::metadata(&target) {
-        Ok(v) => v,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-          return Ok(serde_json::json!({ "exists": false }))
-        }
-        Err(e) => return Err(format!("stat failed: {e}")),
-      };
-      let kind = if md.is_dir() { "dir" } else { "file" };
-      Ok(serde_json::json!({ "exists": true, "kind": kind }))
+      crate::services::fs::agent_exists(&ctx.workspace_root, path)
     });
     tools.register("fs_create_dir", |ctx, args| {
       let path = args
@@ -266,9 +252,7 @@ impl ToolRegistry {
       if path.trim().is_empty() {
         return Err("empty path".to_string());
       }
-      let rel = commands::validate_relative_path(path)?;
-      let target = ctx.workspace_root.join(rel);
-      fs::create_dir_all(&target).map_err(|e| format!("create dir failed: {e}"))?;
+      crate::services::fs::agent_create_dir(&ctx.workspace_root, path)?;
       Ok(serde_json::json!({ "ok": true }))
     });
     tools.register("fs_create_file", |ctx, args| {
@@ -280,14 +264,7 @@ impl ToolRegistry {
         return Err("empty path".to_string());
       }
       let fixed = ensure_default_ext(path);
-      let rel = commands::validate_relative_path(fixed.as_str())?;
-      let target = ctx.workspace_root.join(rel);
-      if let Some(parent) = target.parent() {
-        fs::create_dir_all(parent).map_err(|e| format!("create parent dir failed: {e}"))?;
-      }
-      if !target.exists() {
-        fs::write(&target, "").map_err(|e| format!("create file failed: {e}"))?;
-      }
+      crate::services::fs::agent_create_file(&ctx.workspace_root, &fixed)?;
       Ok(serde_json::json!({ "ok": true }))
     });
     tools.register("fs_delete_entry", |ctx, args| {
@@ -298,17 +275,7 @@ impl ToolRegistry {
       if path.trim().is_empty() {
         return Err("empty path".to_string());
       }
-      let rel = commands::validate_relative_path(path)?;
-      let target = ctx.workspace_root.join(rel);
-      if !target.exists() {
-        return Ok(serde_json::json!({ "ok": true }));
-      }
-      let md = fs::metadata(&target).map_err(|e| format!("stat failed: {e}"))?;
-      if md.is_dir() {
-        fs::remove_dir_all(&target).map_err(|e| format!("remove dir failed: {e}"))?;
-      } else {
-        fs::remove_file(&target).map_err(|e| format!("remove file failed: {e}"))?;
-      }
+      crate::services::fs::agent_delete(&ctx.workspace_root, path)?;
       Ok(serde_json::json!({ "ok": true }))
     });
     tools.register("fs_rename_entry", |ctx, args| {
@@ -324,14 +291,7 @@ impl ToolRegistry {
         return Err("empty path".to_string());
       }
       let to_fixed = ensure_default_ext(to);
-      let from_rel = commands::validate_relative_path(from)?;
-      let to_rel = commands::validate_relative_path(to_fixed.as_str())?;
-      let from_abs = ctx.workspace_root.join(from_rel);
-      let to_abs = ctx.workspace_root.join(to_rel);
-      if let Some(parent) = to_abs.parent() {
-        fs::create_dir_all(parent).map_err(|e| format!("create parent dir failed: {e}"))?;
-      }
-      fs::rename(from_abs, to_abs).map_err(|e| format!("rename failed: {e}"))?;
+      crate::services::fs::agent_rename(&ctx.workspace_root, from, &to_fixed)?;
       Ok(serde_json::json!({ "ok": true }))
     });
     tools.register("fs_write_text", |ctx, args| {
@@ -343,21 +303,20 @@ impl ToolRegistry {
         .get("text")
         .or_else(|| args.get("content"))
         .and_then(|v| v.as_str())
-        .unwrap_or("");
+        .ok_or_else(|| "missing args.text".to_string())?;
       if path.trim().is_empty() {
         return Err("empty path".to_string());
       }
       let fixed = ensure_default_ext(path);
-      commands::write_text_internal(&ctx.workspace_root, fixed.as_str(), text, true, "ai-write")?;
+      crate::services::fs::write_text_internal(&ctx.workspace_root, fixed.as_str(), text, true, "ai-write")?;
       Ok(serde_json::json!({ "ok": true }))
     });
     tools.register("novel_list_chapters", |ctx, _args| {
-      let stories = ctx.workspace_root.join("stories");
-      if !stories.is_dir() {
+      if crate::services::fs::agent_exists(&ctx.workspace_root, "stories")?["exists"] == false {
         return Ok(serde_json::json!([]));
       }
       let mut chapters: Vec<Value> = Vec::new();
-      collect_chapter_files(&stories, "stories", &mut chapters)?;
+      collect_chapter_files(&ctx.workspace_root, "stories", &mut chapters)?;
       chapters.sort_by(|a, b| {
         let pa = a.get("path").and_then(|v| v.as_str()).unwrap_or("");
         let pb = b.get("path").and_then(|v| v.as_str()).unwrap_or("");
@@ -367,7 +326,7 @@ impl ToolRegistry {
     });
     tools.register("novel_read_index", |ctx, _args| {
       let read = |rel: &str| -> String {
-        fs::read_to_string(ctx.workspace_root.join(rel)).unwrap_or_default()
+        crate::services::fs::read_text_internal(&ctx.workspace_root, rel).unwrap_or_default()
       };
       Ok(serde_json::json!({
         "characterState": read(".novel/state/character-state-index.md"),
@@ -399,8 +358,7 @@ impl ToolRegistry {
       if rel_norm != "stories" && !rel_norm.starts_with("stories/") {
         return Err("novel_write_chapter only allows paths under stories/".to_string());
       }
-      commands::validate_relative_path(rel_norm.as_str())?;
-      commands::write_text_internal(
+      crate::services::fs::write_text_internal(
         &ctx.workspace_root,
         rel_norm.as_str(),
         text,
@@ -411,6 +369,62 @@ impl ToolRegistry {
     });
     tools
   }
+}
+
+/// Execute one Pi Agent tool against an already validated workspace root.
+///
+/// The browser-side Pi runtime owns the tool-call loop, while this function
+/// keeps all filesystem and memory mutations inside the existing Rust
+/// boundary. Callers must scope the workspace through `workspace::scoped_workspace`
+/// before invoking it.
+pub fn execute_tool(workspace_root: &Path, name: &str, args: Value) -> Result<Value, String> {
+  let screenplay = project_kind(workspace_root) == ProjectKind::Screenplay;
+  if name == "memory_upsert" || name == "memory_search" {
+    if screenplay {
+      return Err("memory tools are unavailable for screenplay workspaces".to_string());
+    }
+    let mut memory = MemoryStore::load(workspace_root);
+    return match name {
+      "memory_upsert" => {
+        let key = args
+          .get("key")
+          .and_then(Value::as_str)
+          .ok_or_else(|| "missing args.key".to_string())?;
+        if key.trim().is_empty() {
+          return Err("empty args.key".to_string());
+        }
+        let value = args
+          .get("value")
+          .and_then(Value::as_str)
+          .ok_or_else(|| "missing args.value".to_string())?;
+        memory.upsert(key, value);
+        memory.save()?;
+        Ok(serde_json::json!({ "ok": true }))
+      }
+      "memory_search" => {
+        let query = args
+          .get("query")
+          .and_then(Value::as_str)
+          .ok_or_else(|| "missing args.query".to_string())?;
+        let limit = args.get("limit").and_then(Value::as_u64).unwrap_or(10) as usize;
+        serde_json::to_value(memory.search(query, limit)).map_err(|e| e.to_string())
+      }
+      _ => unreachable!(),
+    };
+  }
+
+  let registry = if screenplay {
+    ToolRegistry::screenplay_tools()
+  } else {
+    ToolRegistry::default_tools()
+  };
+  registry.call(
+    &ToolContext {
+      workspace_root: workspace_root.to_path_buf(),
+    },
+    name,
+    args,
+  )
 }
 
 impl AgentRuntime {

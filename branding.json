@@ -1,12 +1,12 @@
 {
-  "displayName": "Iris-Creation",
-  "npmName": "iris-creation",
-  "crateName": "iris-creation",
+  "displayName": "Iris-Creatorium",
+  "npmName": "iris-creatorium",
+  "crateName": "iris-creatorium",
   "tauriIdentifier": "com.iriscreation.desktop",
   "dataDirName": "Iris-Creation",
   "gitSignature": {
-    "name": "Iris-Creation",
-    "email": "iris-creation@local"
+    "name": "Iris-Creatorium",
+    "email": "iris-creatorium@local"
   },
   "editor": {
     "namespace": "IrisCreationEditor",

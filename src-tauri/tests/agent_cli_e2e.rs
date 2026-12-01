@@ -5,10 +5,10 @@
 
 #![cfg(unix)]
 
-use iris_creation::services::agent_cli::{
+use iris_creatorium::services::agent_cli::{
     self, CliTaskRequest, decide_change, detect_clis, run_task,
 };
-use iris_creation::state::AppState;
+use iris_creatorium::state::AppState;
 use std::path::PathBuf;
 
 fn fake_bin_dir() -> PathBuf {
@@ -39,7 +39,7 @@ fn path_with_fake_bin() {
 }
 
 fn make_workspace(tag: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("iris-creation-cli-e2e-{tag}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("iris-creatorium-cli-e2e-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("stories")).unwrap();
     std::fs::create_dir_all(dir.join(".novel/state")).unwrap();
@@ -112,7 +112,7 @@ async fn e2e_detect_run_snapshot_review() {
 
     // 4. 变更集：ch1 modified + ch2 added；.novel 不在内
     let cs = task.change_set.expect("change set should exist in review mode");
-    let by_path: std::collections::HashMap<&str, &iris_creation::services::agent_cli::CliChangeEntry> =
+    let by_path: std::collections::HashMap<&str, &iris_creatorium::services::agent_cli::CliChangeEntry> =
         cs.entries.iter().map(|e| (e.path.as_str(), e)).collect();
     assert_eq!(by_path["stories/ch1.md"].change_type, "modified");
     assert_eq!(by_path["stories/ch2.md"].change_type, "added");

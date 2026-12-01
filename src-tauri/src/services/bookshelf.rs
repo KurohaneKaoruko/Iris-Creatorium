@@ -574,7 +574,7 @@ mod work_context_tests {
 
   #[test]
   fn render_work_context_lists_structure_and_stats() {
-    let dir = std::env::temp_dir().join(format!("iris-creation-wctx-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("iris-creatorium-wctx-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(dir.join("stories")).unwrap();
     fs::create_dir_all(dir.join("concept")).unwrap();
@@ -594,7 +594,7 @@ mod work_context_tests {
 
   #[test]
   fn render_work_context_empty_dir_is_safe() {
-    let dir = std::env::temp_dir().join(format!("iris-creation-wctx-empty-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("iris-creatorium-wctx-empty-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     let ctx = render_work_context(&dir);

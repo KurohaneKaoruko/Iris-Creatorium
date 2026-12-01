@@ -1,11 +1,11 @@
-# Iris-Creation 容器化部署（局域网 + Basic Auth）
+# Iris-Creatorium 容器化部署（局域网 + Basic Auth）
 #
 # 架构：nginx（8080，Basic Auth + Host 改写 + WS upgrade）→ iris（8765，仅容器网络内可达）
 #
 # 使用：
 #   1. 本机构建产物（二进制 + dist）：
 #        pnpm --dir webui run build
-#        cargo build --manifest-path src-tauri/Cargo.toml --release --bin iris-creation-server
+#        cargo build --manifest-path src-tauri/Cargo.toml --release --bin iris-creatorium-server
 #   2. 写 deploy/.env（见 deploy/.env.example）
 #   3. cd deploy && docker compose up -d --build
 #   4. 浏览器访问 http://<局域网IP>:8080
@@ -20,7 +20,7 @@ services:
     build:
       context: ..
       dockerfile: deploy/Dockerfile.iris
-    image: iris-creation:local
+    image: iris-creatorium:local
     restart: unless-stopped
     volumes:
       - ./works:/works

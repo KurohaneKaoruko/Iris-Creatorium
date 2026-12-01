@@ -1,10 +1,10 @@
 /**
  * 创作工坊（Studio）：一站式 AI 文本创作工具集。
- * 每个工具 = system 人设 + user 消息模板；走 studio_complete_stream 纯净补全
- * （无 ReAct 工具循环、不要求已打开作品目录）。
+ * 每个工具 = system 人设 + user 消息模板；走 Pi Agent 的无工具补全
+ * （不要求已打开作品目录）。
  */
-import { subscribeStreamEvents, type Unlisten } from './rpc'
-import { studioCompleteStream, chatCancelStream, type ChatMessagePayload } from './backend'
+import { runPiCompletion } from './piAgent'
+import { DISPLAY_NAME } from '../branding'
 
 // ---- 工具目录 ----
 
@@ -136,7 +136,7 @@ export function parseStyleFingerprint(raw: string): StyleFingerprint | null {
 const WORDS_RULE = (n?: number) => (n && n > 0 ? `\n\n【篇幅】目标 ${n} 字左右。` : '')
 
 const baseSystem =
-  '你是 Iris-Creation 创作工坊里的专业中文文本创作引擎，为用户直接产出高质量成品文本。' +
+  `你是 ${DISPLAY_NAME} 创作工坊里的专业中文文本创作引擎，为用户直接产出高质量成品文本。` +
   '只输出成品内容本身，不要解释、不要前言结语、不要 Markdown 代码围栏；遵守用户的格式要求。'
 
 function instruction(instruction?: string): string {
@@ -376,12 +376,6 @@ export const STUDIO_STYLES = [
 
 // ---- 流式执行 ----
 
-type StreamPayload = { streamId?: string; stream_id?: string; token?: string; cancelled?: boolean; message?: string }
-
-function streamIdOf(p: StreamPayload): string | null {
-  return typeof p.streamId === 'string' ? p.streamId : typeof p.stream_id === 'string' ? p.stream_id : null
-}
-
 export type StudioHandle = {
   promise: Promise<string>
   cancel: () => void
@@ -455,79 +449,20 @@ const VARIANT_ANGLES = [
   '侧重感官细节与画面感',
 ]
 
-/** 纯净补全底层：system+user → 流式完整文本。 */
+/** Pi 无工具补全底层：system+user → 流式完整文本。 */
 export function streamStudio(args: {
   system: string
   user: string
   providerId?: string | null
   onToken?: (fullText: string) => void
 }): StudioHandle {
-  const streamId = `studio-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
-  let output = ''
-  let request: Promise<void> | undefined
-  let cancel = () => {}
-  let sub: { unlisten: Unlisten } | null = null
-
-  const promise = new Promise<string>((resolve, reject) => {
-    let settled = false
-    let deadline: number | undefined
-    const finish = (fn: () => void) => {
-      if (settled) return false
-      settled = true
-      if (deadline !== undefined) window.clearTimeout(deadline)
-      sub?.unlisten()
-      fn()
-      return true
-    }
-    const fail = (error: unknown, abortRemote = false) => {
-      const ended = finish(() => reject(error instanceof Error ? error : new Error(String(error))))
-      // When stop wins the race with startup, don't send cancel before the server registers the ID.
-      if (abortRemote && ended && request) void request.then(() => chatCancelStream(streamId)).catch(() => {})
-    }
-    cancel = () => fail(new DOMException('生成已停止', 'AbortError'), true)
-
-    // 共享 WS 事件连接：所有流复用一条连接，按 streamId 过滤。
-    // 连接就绪后才发 RPC——保证 token/done 不会在订阅生效前广播出去。
-    const tokenSub = subscribeStreamEvents((event, raw) => {
-      const p = (raw ?? {}) as StreamPayload
-      if (settled || streamIdOf(p) !== streamId) return
-      if (event === 'ai_stream_token') {
-        const token = typeof p.token === 'string' ? p.token : ''
-        if (!token) return
-        output += token
-        args.onToken?.(output)
-      } else if (event === 'ai_error') {
-        fail(new Error(p.message || '生成失败，请检查模型或网络配置。'))
-      } else if (event === 'ai_stream_done') {
-        if (p.cancelled === true) {
-          fail(new DOMException('生成已停止', 'AbortError'))
-          return
-        }
-        if (!output.trim()) {
-          finish(() => reject(new Error('未收到任何回复，请检查 Provider / API Key')))
-          return
-        }
-        finish(() => resolve(output))
-      }
-    }, () => fail(new Error('流式连接已断开，当前结果可能不完整。'), true))
-    sub = tokenSub
-
-    const messages: ChatMessagePayload[] = [{ role: 'user', content: args.user }]
-    void tokenSub.waitReady().then(() => {
-      if (settled) return
-      deadline = window.setTimeout(() => fail(new Error('生成超时，未收到完整结果。'), true), 330000)
-      request = studioCompleteStream({
-        streamId,
-        system: args.system,
-        messages,
-        temperature: null,
-        providerId: args.providerId ?? null,
-      })
-      return request
-    }).catch((e) => fail(e))
+  const run = runPiCompletion({
+    system: args.system,
+    user: args.user,
+    providerId: args.providerId,
+    onText: args.onToken,
   })
-
-  return { promise, cancel: () => cancel() }
+  return { promise: run.promise, cancel: run.cancel }
 }
 
 /** 工具结果落盘为 Markdown 文件（无打开工程时报错由调用方处理）。 */

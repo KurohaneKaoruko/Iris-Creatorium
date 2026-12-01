@@ -6,28 +6,24 @@ import { isScenePath } from '../../api/documents'
 import { splitSceneDraft, type Scene } from '../../api/screenplay'
 import { ScenePanel } from './ScenePanel'
 import { StudioDialog } from './StudioDialog'
+import type { runPiCompletion } from '../../api/piAgent'
 
 const mock = vi.hoisted(() => ({
   rpc: vi.fn(), start: vi.fn(), cancel: vi.fn(),
-  listener: undefined as ((event: string, payload: unknown) => void) | undefined,
 }))
 vi.mock('../../api/rpc', () => ({
   rpc: mock.rpc,
-  subscribeStreamEvents: (handler: typeof mock.listener) => {
-    mock.listener = handler
-    return { waitReady: async () => {}, unlisten: () => { mock.listener = undefined } }
-  },
 }))
+vi.mock('../../api/piAgent', () => ({ runPiCompletion: mock.start }))
 vi.mock('../../api/backend', async (original) => ({
   ...await original<typeof import('../../api/backend')>(),
   getAppSettings: async () => ({ providers: [] }),
-  studioCompleteStream: mock.start,
-  chatCancelStream: mock.cancel,
 }))
 
 const workspace = '/test-screenplay'
 let container: HTMLDivElement
 let root: Root
+let generated: { resolve: (text: string) => void; reject: (error: Error) => void; args: Parameters<typeof runPiCompletion>[0] }
 
 function button(text: string) {
   const node = [...container.querySelectorAll('button')].find((item) => item.textContent?.trim() === text)
@@ -39,7 +35,13 @@ const click = (text: string) => act(async () => button(text).click())
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
   mock.rpc.mockReset()
-  mock.start.mockResolvedValue(undefined)
+  mock.start.mockImplementation((args: Parameters<typeof runPiCompletion>[0]) => ({
+    promise: new Promise<string>((resolve, reject) => { generated = { resolve, reject, args } }),
+    cancel: () => {
+      mock.cancel()
+      generated.reject(new DOMException('生成已停止', 'AbortError'))
+    },
+  }))
   mock.cancel.mockResolvedValue(undefined)
   vi.clearAllMocks()
   container = document.createElement('div')
@@ -86,28 +88,25 @@ describe('playwriting flow', () => {
     expect(container.textContent).not.toContain('存为章节')
 
     await click('生成')
-    let streamId = mock.start.mock.lastCall![0].streamId
     await act(async () => {
-      mock.listener?.('ai_stream_token', { streamId, token: '# 半截\n草稿' })
-      mock.listener?.('ai_error', { streamId, message: 'Provider 流提前关闭' })
+      generated.args.onText?.('# 半截\n草稿')
+      generated.reject(new Error('Provider 流提前关闭'))
     })
     expect(button('存为新场次').disabled).toBe(true)
     expect(container.querySelector('[role="alert"]')?.textContent).toContain('提前关闭')
 
     await click('生成')
-    streamId = mock.start.mock.lastCall![0].streamId
-    await act(async () => mock.listener?.('ai_stream_token', { streamId, token: '残稿' }))
+    await act(async () => generated.args.onText?.('残稿'))
     await click('停止')
-    expect(mock.cancel).toHaveBeenCalledWith(streamId)
+    expect(mock.cancel).toHaveBeenCalledOnce()
     expect(button('存为新场次').disabled).toBe(true)
     expect(mock.rpc).not.toHaveBeenCalled()
 
     await click('生成')
-    streamId = mock.start.mock.lastCall![0].streamId
     const body = '**外景 · 老车站 · 夜**\n\n**小秋：** 等等。'
     await act(async () => {
-      mock.listener?.('ai_stream_token', { streamId, token: `# 末班车\n\n${body}` })
-      mock.listener?.('ai_stream_done', { streamId })
+      generated.args.onText?.(`# 末班车\n\n${body}`)
+      generated.resolve(`# 末班车\n\n${body}`)
     })
     await click('存为新场次')
     expect(mock.rpc).not.toHaveBeenCalled()

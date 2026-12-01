@@ -11,6 +11,7 @@ pub(crate) mod creative;
 pub(crate) mod creative_media;
 pub mod dir_browse;
 pub mod fs;
+pub(crate) mod pi_agent;
 pub(crate) mod screenplay;
 pub(crate) mod local_assets;
 pub(crate) mod storyboard;
@@ -27,5 +28,5 @@ pub(crate) fn build_http_client() -> Result<reqwest::Client, String> {
 }
 
 pub(crate) fn provider_client_builder() -> reqwest::ClientBuilder {
-  reqwest::Client::builder().user_agent(concat!("Iris-Creation/", env!("CARGO_PKG_VERSION")))
+  reqwest::Client::builder().user_agent(format!("{}/{}", crate::branding::DISPLAY_NAME, env!("CARGO_PKG_VERSION")))
 }
